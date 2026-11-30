@@ -3,6 +3,7 @@ import ldm_patched.modules.supported_models_base
 
 from collections.abc import Callable
 from typing import NamedTuple
+import torch
 
 class ArchitectureDetector(NamedTuple):
     """One entry in the pluggable architecture detection table used by
