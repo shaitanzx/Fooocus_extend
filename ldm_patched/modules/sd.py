@@ -152,7 +152,7 @@ class VAE:
         if 'decoder.up_blocks.0.resnets.0.norm1.weight' in sd.keys(): #diffusers format
             sd = diffusers_convert.convert_vae_state_dict(sd)
 
-        self.memory_used_encode = lambda shape, dtype: (1767 * shape[2] * shape[3]) * model_management.dtype_size(dtype) #These are for AutoencoderKL and need tweaking (should be lower)
+        self.memory_used_encode = lambda shape, dtype: (1767 * shape[2] * shape[3]) * model_management.dtype_size(dtype)
         self.memory_used_decode = lambda shape, dtype: (2178 * shape[2] * shape[3] * 64) * model_management.dtype_size(dtype)
         self.downscale_ratio = 8
         self.latent_channels = 4
@@ -169,16 +169,26 @@ class VAE:
             elif "taesd_decoder.1.weight" in sd:
                 self.first_stage_model = ldm_patched.taesd.taesd.TAESD()
             else:
-                #default SD1.x/SD2.x VAE parameters
+                # default SD1.x/SD2.x VAE parameters
                 ddconfig = {'double_z': True, 'z_channels': 4, 'resolution': 256, 'in_channels': 3, 'out_ch': 3, 'ch': 128, 'ch_mult': [1, 2, 4, 4], 'num_res_blocks': 2, 'attn_resolutions': [], 'dropout': 0.0}
 
                 if 'encoder.down.2.downsample.conv.weight' not in sd: #Stable diffusion x4 upscaler VAE
                     ddconfig['ch_mult'] = [1, 2, 4]
                     self.downscale_ratio = 4
 
-                self.first_stage_model = AutoencoderKL(ddconfig=ddconfig, embed_dim=4)
+                # 🆕 ИСПРАВЛЕНИЕ 1: Динамически определяем количество каналов из чекпоинта (решает проблему 16-канальных VAE Z-Image/Flux)
+                if 'decoder.conv_in.weight' in sd:
+                    ddconfig['z_channels'] = sd['decoder.conv_in.weight'].shape[1]
+
+                self.latent_channels = ddconfig['z_channels']
+                
+                # 🆕 ИСПРАВЛЕНИЕ 2: VAE от Z-Image/Flux не имеют слоев quant_conv/post_quant_conv. 
+                # Создаем их только если они реально есть в файле, иначе будут неинициализированные слои.
+                use_quant_conv = 'post_quant_conv.weight' in sd
+                self.first_stage_model = AutoencoderKL(ddconfig=ddconfig, embed_dim=ddconfig['z_channels'], use_quant_conv=use_quant_conv)
         else:
             self.first_stage_model = AutoencoderKL(**(config['params']))
+            
         self.first_stage_model = self.first_stage_model.eval()
 
         m, u = self.first_stage_model.load_state_dict(sd, strict=False)
@@ -199,7 +209,6 @@ class VAE:
         self.output_device = model_management.intermediate_device()
 
         self.patcher = ldm_patched.modules.model_patcher.ModelPatcher(self.first_stage_model, load_device=self.device, offload_device=offload_device)
-
     def decode_tiled_(self, samples, tile_x=64, tile_y=64, overlap = 16):
         steps = samples.shape[0] * ldm_patched.modules.utils.get_tiled_scale_steps(samples.shape[3], samples.shape[2], tile_x, tile_y, overlap)
         steps += samples.shape[0] * ldm_patched.modules.utils.get_tiled_scale_steps(samples.shape[3], samples.shape[2], tile_x // 2, tile_y * 2, overlap)
@@ -427,6 +436,16 @@ def load_checkpoint(config_path=None, ckpt_path=None, output_vae=True, output_cl
 
     return (ldm_patched.modules.model_patcher.ModelPatcher(model, load_device=model_management.get_torch_device(), offload_device=offload_device), clip, vae)
 
+def require_embedded_vae_state_dict(vae_sd, ckpt_path):
+    #A DiT-only checkpoint with no "first_stage_model.*" keys produces an empty vae_sd here;
+    #without this guard VAE(sd={}) would silently build a randomly-initialized, non-functional
+    #decoder instead of failing loudly.
+    if len(vae_sd) == 0:
+        raise MissingVAEError(
+            "Checkpoint '{}' has no embedded VAE weights (no 'first_stage_model.*' keys) and no "
+            "external VAE file was selected. Provide vae_filename_param pointing to a standalone "
+            "VAE file, or select one via the VAE dropdown.".format(ckpt_path)
+        )
 def load_checkpoint_guess_config(ckpt_path, output_vae=True, output_clip=True, output_clipvision=False, embedding_directory=None, output_model=True, vae_filename_param=None):
     sd = ldm_patched.modules.utils.load_torch_file(ckpt_path)
     sd_keys = sd.keys()
@@ -487,11 +506,11 @@ def load_checkpoint_guess_config(ckpt_path, output_vae=True, output_clip=True, o
         if vae_filename_param is None:
             vae_sd = ldm_patched.modules.utils.state_dict_prefix_replace(sd, {"first_stage_model.": ""}, filter_keys=True)
             vae_sd = model_config.process_vae_state_dict(vae_sd)
+            require_embedded_vae_state_dict(vae_sd, ckpt_path)
         else:
             vae_sd = ldm_patched.modules.utils.load_torch_file(vae_filename_param)
             vae_filename = vae_filename_param
         vae = VAE(sd=vae_sd)
-
     if output_clip:
         w = WeightsLoader()
         clip_target = model_config.clip_target()
