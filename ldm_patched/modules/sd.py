@@ -447,6 +447,7 @@ def load_checkpoint_guess_config(ckpt_path, output_vae=True, output_clip=True, o
         pass
 
     model_config = model_detection.model_config_from_unet(sd, "model.diffusion_model.", unet_dtype)
+    print('--------------------',model_config)
     model_config.set_manual_cast(manual_cast_dtype)
 
     if model_config is None:
