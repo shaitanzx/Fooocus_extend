@@ -200,6 +200,7 @@ paths_loras = get_dir_or_set_default('path_loras', ['../models/loras/'], True)
 path_embeddings = get_dir_or_set_default('path_embeddings', '../models/embeddings/')
 path_vae_approx = get_dir_or_set_default('path_vae_approx', '../models/vae_approx/')
 path_vae = get_dir_or_set_default('path_vae', '../models/vae/')
+path_text_encoders = get_dir_or_set_default('path_text_encoders', '../models/text_encoders/')
 path_upscale_models = get_dir_or_set_default('path_upscale_models', '../models/upscale_models/')
 path_inpaint = get_dir_or_set_default('path_inpaint', '../models/inpaint/')
 path_controlnet = get_dir_or_set_default('path_controlnet', '../models/controlnet/')
@@ -1425,3 +1426,34 @@ def download_groundingdino_bert() -> str:
     )
 
     return path
+
+
+
+def z_image_text_encoder_path():
+    """Expected on-disk path of the Z-Image companion text encoder — cheap
+    (no download, no verification)."""
+    return os.path.join(path_text_encoders, 'qwen_3_4b.safetensors')
+
+
+def downloading_z_image_text_encoder():
+    load_file_from_url(
+        url='https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors',
+        model_dir=path_text_encoders,
+        file_name='qwen_3_4b.safetensors'
+    )
+    return z_image_text_encoder_path()
+
+
+def z_image_vae_path():
+    """Expected on-disk path of the Z-Image companion VAE — cheap (no
+    download, no verification); use for reload short-circuit comparisons."""
+    return os.path.join(path_vae, 'ae.safetensors')
+
+
+def downloading_z_image_vae():
+    load_file_from_url(
+        url='https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/vae/ae.safetensors',
+        model_dir=path_vae,
+        file_name='ae.safetensors'
+    )
+    return z_image_vae_path()
