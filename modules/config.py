@@ -1428,7 +1428,7 @@ def download_groundingdino_bert() -> str:
     return path
 
 Z_IMAGE_TEXT_ENCODER_FILENAME = 'qwen_3_4b.safetensors'
-Z_IMAGE_TEXT_ENCODER_URL = f'https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/text_encoders/{Z_IMAGE_TEXT_ENCODER_FILENAME}
+Z_IMAGE_TEXT_ENCODER_URL = f'https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/text_encoders/{Z_IMAGE_TEXT_ENCODER_FILENAME}'
 Z_IMAGE_VAE_FILENAME = 'ae.safetensors'
 Z_IMAGE_VAE_URL = f'https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/vae/{Z_IMAGE_VAE_FILENAME}'
 
