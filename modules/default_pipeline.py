@@ -120,7 +120,7 @@ def refresh_base_model(name, vae_name=None):
         return # no-op reload
     if assembly is not None:
         assembly.companions.ensure_vae() # скачать ae.safetensors если нет
-    _release_model(model_base) # существующий хелпер extend
+    ###############################_release_model(model_base) # существующий хелпер extend
     model_base = core.StableDiffusionModel()
     import gc
     gc.collect()
