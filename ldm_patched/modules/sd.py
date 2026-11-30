@@ -430,6 +430,17 @@ def load_checkpoint(config_path=None, ckpt_path=None, output_vae=True, output_cl
 def load_checkpoint_guess_config(ckpt_path, output_vae=True, output_clip=True, output_clipvision=False, embedding_directory=None, output_model=True, vae_filename_param=None):
     sd = ldm_patched.modules.utils.load_torch_file(ckpt_path)
     sd_keys = sd.keys()
+
+    # 🆕 ЛОГИРОВАНИЕ: Показываем все ключи файла (первые 30, чтобы не засорять консоль)
+    print('=' * 80)
+    print(f'[DIAG] Loading checkpoint: {ckpt_path}')
+    print(f'[DIAG] Total keys in state_dict: {len(sd_keys)}')
+    print(f'[DIAG] First 30 keys:')
+    for i, key in enumerate(sorted(sd_keys)[:30]):
+        print(f'  [{i}] {key}')
+    print('=' * 80)
+
+
     clip = None
     clipvision = None
     vae = None
@@ -447,7 +458,16 @@ def load_checkpoint_guess_config(ckpt_path, output_vae=True, output_clip=True, o
         pass
 
     model_config = model_detection.model_config_from_unet(sd, "model.diffusion_model.", unet_dtype)
-    print('--------------------',model_config)
+
+
+    # 🆕 ЛОГИРОВАНИЕ: Показываем результат детекции
+    print(f'[DIAG] model_config_from_unet returned: {model_config}')
+    if model_config is not None:
+        print(f'[DIAG] Detected model type: {type(model_config).__name__}')
+    else:
+        print(f'[DIAG] ERROR: model_config is None!')
+
+
     model_config.set_manual_cast(manual_cast_dtype)
 
     if model_config is None:

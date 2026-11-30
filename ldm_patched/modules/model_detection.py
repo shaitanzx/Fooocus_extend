@@ -176,21 +176,38 @@ _DETECTOR_TABLE = [
 
 
 def matches_z_image(state_dict_keys, key_prefix):
-    """Z-Image / Lumina2-NextDiT (FWDF-123, FWDF-124) discriminant: the DiT's
-    patchify projection plus its caption embedder, neither of which any UNet
-    or other currently-registered architecture has.
-
-    Per the ArchitectureDetector contract, this must return True only when
-    every key detect_z_image_config() reads unconditionally is present, so a
-    partial or unrelated DiT checkpoint fails detection gracefully instead of
-    crashing with KeyError inside the config builder.
-    """
+    """Z-Image / Lumina2-NextDiT discriminant."""
+    
+    # 🆕 ЛОГИРОВАНИЕ: Показываем, что ищем
+    print(f'[DIAG matches_z_image] key_prefix="{key_prefix}"')
+    
     required = (
         '{}x_embedder.weight'.format(key_prefix),
         '{}cap_embedder.1.weight'.format(key_prefix),
         '{}layers.0.attention.q_norm.weight'.format(key_prefix),
     )
-    return all(key in state_dict_keys for key in required)
+    
+    # 🆕 ЛОГИРОВАНИЕ: Показываем, какие ключи ищем и какие найдены
+    print(f'[DIAG matches_z_image] Looking for keys:')
+    for key in required:
+        found = key in state_dict_keys
+        print(f'  {"✓" if found else "✗"} "{key}" -> {"FOUND" if found else "NOT FOUND"}')
+    
+    # 🆕 ЛОГИРОВАНИЕ: Проверяем плоский формат (без префикса)
+    flat_required = (
+        'x_embedder.weight',
+        'cap_embedder.1.weight',
+        'layers.0.attention.q_norm.weight',
+    )
+    print(f'[DIAG matches_z_image] Checking flat format (no prefix):')
+    for key in flat_required:
+        found = key in state_dict_keys
+        print(f'  {"✓" if found else "✗"} "{key}" -> {"FOUND" if found else "NOT FOUND"}')
+    
+    result = all(key in state_dict_keys for key in required)
+    print(f'[DIAG matches_z_image] Result: {result}')
+    
+    return result
 
 
 Z_IMAGE_PAD_TOKENS_MULTIPLE = 32
