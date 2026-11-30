@@ -115,7 +115,7 @@ COMPANIONS = {
 }
 
 
-def get_companions(family: ModelFamily) -> FamilyCompanions | None:
+def get_companions(family):
     """Return the companion-file descriptor for `family`, or `None` for
     single-file families (SDXL, SD15, UNKNOWN) whose checkpoint carries its own
     text encoder and VAE."""
