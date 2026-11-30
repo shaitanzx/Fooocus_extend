@@ -102,7 +102,7 @@ def _build_companions(
 
 
 COMPANIONS: dict[ModelFamily, FamilyCompanions] = {
-    ModelFamily.Z_IMAGE: _build_companions(
+    'z_image': _build_companions(
         text_encoder_file=modules.config.Z_IMAGE_TEXT_ENCODER_FILENAME,
         text_encoder_url=modules.config.Z_IMAGE_TEXT_ENCODER_URL,
         text_encoder_path=lambda: modules.config.z_image_text_encoder_path(),
