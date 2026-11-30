@@ -101,7 +101,7 @@ def _build_companions(
 # families share one entry.
 
 
-COMPANIONS: dict[ModelFamily, FamilyCompanions] = {
+COMPANIONS = {
     'z_image': _build_companions(
         text_encoder_file=modules.config.Z_IMAGE_TEXT_ENCODER_FILENAME,
         text_encoder_url=modules.config.Z_IMAGE_TEXT_ENCODER_URL,
