@@ -106,7 +106,7 @@ def assert_model_integrity():
 @torch.inference_mode()
 def refresh_base_model(name, vae_name=None):
     global model_base
-    filename = resolve_checkpoint_path(name, modules.config.paths_checkpoints) # как у extend
+    filename = get_file_from_folder_list(name, modules.config.paths_checkpoints) # как у extend
     family = get_family(name) # из шага 6
     assembly = _FAMILY_ASSEMBLY.get(family) # None для SDXL/SD15
     if assembly is not None:
