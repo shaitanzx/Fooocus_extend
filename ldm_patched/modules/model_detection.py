@@ -175,65 +175,64 @@ _DETECTOR_TABLE = [
 ]
 
 
+Z_IMAGE_PAD_TOKENS_MULTIPLE = 32
+
+
 def matches_z_image(state_dict_keys, key_prefix):
-    """Z-Image / Lumina2-NextDiT discriminant."""
-    
-    # 🆕 ЛОГИРОВАНИЕ: Показываем, что ищем
-    print(f'[DIAG matches_z_image] key_prefix="{key_prefix}"')
-    
-    required = (
+    """Z-Image / Lumina2-NextDiT discriminant.
+    Поддерживает оба формата:
+    - Стандартный: ключи с префиксом "model.diffusion_model."
+    - Flat: ключи в корне state_dict (без префикса)
+    """
+    # Вариант 1: стандартный префиксный формат
+    prefixed_keys = (
         '{}x_embedder.weight'.format(key_prefix),
         '{}cap_embedder.1.weight'.format(key_prefix),
         '{}layers.0.attention.q_norm.weight'.format(key_prefix),
     )
-    
-    # 🆕 ЛОГИРОВАНИЕ: Показываем, какие ключи ищем и какие найдены
-    print(f'[DIAG matches_z_image] Looking for keys:')
-    for key in required:
-        found = key in state_dict_keys
-        print(f'  {"✓" if found else "✗"} "{key}" -> {"FOUND" if found else "NOT FOUND"}')
-    
-    # 🆕 ЛОГИРОВАНИЕ: Проверяем плоский формат (без префикса)
-    flat_required = (
+    if all(key in state_dict_keys for key in prefixed_keys):
+        return True
+        
+    # Вариант 2: плоский формат (ключи в корне)
+    flat_keys = (
         'x_embedder.weight',
         'cap_embedder.1.weight',
         'layers.0.attention.q_norm.weight',
     )
-    print(f'[DIAG matches_z_image] Checking flat format (no prefix):')
-    for key in flat_required:
-        found = key in state_dict_keys
-        print(f'  {"✓" if found else "✗"} "{key}" -> {"FOUND" if found else "NOT FOUND"}')
-    
-    result = all(key in state_dict_keys for key in required)
-    print(f'[DIAG matches_z_image] Result: {result}')
-    
-    return result
-
-
-Z_IMAGE_PAD_TOKENS_MULTIPLE = 32
+    if all(key in state_dict_keys for key in flat_keys):
+        return True
+        
+    return False
 
 
 def detect_z_image_config(state_dict, key_prefix, dtype):
-    """Read NextDiT's (FWDF-123) constructor config off tensor shapes, mirroring
-    ComfyUI's comfy/model_detection.py Z-Image branch. Values that are architectural
-    constants rather than learned tensor shapes (RoPE axes/theta, norm epsilon, FFN
-    width multiplier) are not stored anywhere in the state dict and are set to
-    Z-Image's fixed, published config instead of being inferred.
-    """
+    """Read NextDiT's config off tensor shapes, supporting both prefixed and flat formats."""
     state_dict_keys = list(state_dict.keys())
 
-    x_embedder_weight = state_dict['{}x_embedder.weight'.format(key_prefix)]
+    # 🔧 ИСПРАВЛЕНИЕ: Определяем реальный префикс
+    # Если ключи лежат в корне (flat-формат), используем пустой префикс
+    actual_prefix = key_prefix
+    if 'x_embedder.weight' in state_dict_keys and f'{key_prefix}x_embedder.weight' not in state_dict_keys:
+        actual_prefix = ""
+        print(f'[Z-Image] Detected flat format (keys without prefix)')
+    else:
+        print(f'[Z-Image] Detected standard format (keys with prefix "{key_prefix}")')
+
+    # Читаем размеры из тензоров
+    x_embedder_weight = state_dict['{}x_embedder.weight'.format(actual_prefix)]
     dim = x_embedder_weight.shape[0]
     patch_size = 2
     in_channels = x_embedder_weight.shape[1] // (patch_size * patch_size)
 
-    cap_feat_dim = state_dict['{}cap_embedder.1.weight'.format(key_prefix)].shape[1]
-
-    head_dim = state_dict['{}layers.0.attention.q_norm.weight'.format(key_prefix)].shape[0]
+    cap_feat_dim = state_dict['{}cap_embedder.1.weight'.format(actual_prefix)].shape[1]
+    head_dim = state_dict['{}layers.0.attention.q_norm.weight'.format(actual_prefix)].shape[0]
     n_heads = dim // head_dim
 
-    n_layers = count_blocks(state_dict_keys, '{}layers.'.format(key_prefix) + '{}.')
-    n_refiner_layers = count_blocks(state_dict_keys, '{}noise_refiner.'.format(key_prefix) + '{}.')
+    n_layers = count_blocks(state_dict_keys, '{}layers.'.format(actual_prefix) + '{}.')
+    n_refiner_layers = count_blocks(state_dict_keys, '{}noise_refiner.'.format(actual_prefix) + '{}.')
+    
+    # 🔧 НОВОЕ: Считаем context_refiner слои (есть в turbo-моделях)
+    n_context_refiner_layers = count_blocks(state_dict_keys, '{}context_refiner.'.format(actual_prefix) + '{}.')
 
     config = {
         "dtype": dtype,
@@ -256,10 +255,16 @@ def detect_z_image_config(state_dict, key_prefix, dtype):
         "z_image_modulation": True,
         "time_scale": 1000.0,
     }
-    # Learned pad tokens mean the checkpoint was trained with 32-token-multiple
-    # padding; ComfyUI keys the same behavior off the same tensor.
-    if '{}cap_pad_token'.format(key_prefix) in state_dict_keys:
+    
+    # Learned pad tokens mean the checkpoint was trained with 32-token-multiple padding
+    if '{}cap_pad_token'.format(actual_prefix) in state_dict_keys:
         config["pad_tokens_multiple"] = Z_IMAGE_PAD_TOKENS_MULTIPLE
+        
+    # 🔧 НОВОЕ: Сохраняем информацию о context_refiner для turbo-моделей
+    if n_context_refiner_layers > 0:
+        config["n_context_refiner_layers"] = n_context_refiner_layers
+        print(f'[Z-Image] Turbo variant detected: {n_context_refiner_layers} context_refiner layers')
+        
     return config
 
 
