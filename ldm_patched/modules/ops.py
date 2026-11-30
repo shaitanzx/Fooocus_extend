@@ -86,7 +86,24 @@ class disable_weight_init:
                 return self.forward_ldm_patched_cast_weights(*args, **kwargs)
             else:
                 return super().forward(*args, **kwargs)
+    class RMSNorm(torch.nn.RMSNorm):
+        ldm_patched_cast_weights = False
+        def reset_parameters(self):
+            return None
 
+        def forward_ldm_patched_cast_weights(self, input):
+            weight = None
+            if self.weight is not None:
+                non_blocking = ldm_patched.modules.model_management.device_supports_non_blocking(input.device)
+                weight = self.weight.to(device=input.device, dtype=input.dtype, non_blocking=non_blocking)
+            return torch.nn.functional.rms_norm(input, self.normalized_shape, weight, self.eps)
+
+        def forward(self, *args, **kwargs):
+            if self.ldm_patched_cast_weights:
+                return self.forward_ldm_patched_cast_weights(*args, **kwargs)
+            else:
+                return super().forward(*args, **kwargs)
+                
     @classmethod
     def conv_nd(s, dims, *args, **kwargs):
         if dims == 2:
