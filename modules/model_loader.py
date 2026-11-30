@@ -26,3 +26,7 @@ def load_file_from_url(
         from torch.hub import download_url_to_file
         download_url_to_file(url, cached_file, progress=progress)
     return cached_file
+def resolve_hf_mirror(url: str) -> str:
+    """Return `url` with the huggingface.co host replaced by `HF_MIRROR`, if set."""
+    domain = os.environ.get("HF_MIRROR", "https://huggingface.co").rstrip('/')
+    return str.replace(url, "https://huggingface.co", domain, 1)
