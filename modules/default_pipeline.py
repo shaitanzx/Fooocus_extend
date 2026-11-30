@@ -29,6 +29,35 @@ import gc
 import modules.model_family as model_family
 import gradio as gr
 
+
+from modules.companion_files import COMPANIONS, FamilyCompanions
+from modules.model_family import Z_IMAGE
+from modules.model_family import get_family
+import modules.qwen3_text_encoder
+from ldm_patched.modules.model_base import ZImage as ZImageDiffusionModel
+
+from dataclasses import dataclass
+from typing import Callable
+
+@dataclass
+class FamilyAssembly:
+    companions: FamilyCompanions
+    diffusion_model_type: type
+    display_name: str
+    text_encoder_name: str
+    load_text_encoder: Callable[[], object]
+
+_Z_IMAGE_ASSEMBLY = FamilyAssembly(
+    companions=COMPANIONS['z_image'], # строка, не Enum
+    diffusion_model_type=ZImageDiffusionModel,
+    display_name='Z-Image',
+    text_encoder_name='Qwen3-4B',
+    load_text_encoder=lambda: modules.qwen3_text_encoder.load_qwen3_text_encoder(),
+)
+
+_FAMILY_ASSEMBLY = {'z_image': _Z_IMAGE_ASSEMBLY}
+
+
 model_base = core.StableDiffusionModel()
 model_refiner = core.StableDiffusionModel()
 
@@ -77,20 +106,35 @@ def assert_model_integrity():
 @torch.inference_mode()
 def refresh_base_model(name, vae_name=None):
     global model_base
-
-    filename = get_file_from_folder_list(name, modules.config.paths_checkpoints)
-
-    vae_filename = None
-    if vae_name is not None and vae_name != modules.flags.default_vae:
-        vae_filename = get_file_from_folder_list(vae_name, modules.config.path_vae)
-
+    filename = resolve_checkpoint_path(name, modules.config.paths_checkpoints) # как у extend
+    family = get_family(name) # из шага 6
+    assembly = _FAMILY_ASSEMBLY.get(family) # None для SDXL/SD15
+    if assembly is not None:
+        # DiT-only checkpoint: VAE — отдельный companion-файл (не из дропдауна)
+        vae_filename = assembly.companions.vae_path()
+    elif vae_name is not None and vae_name != modules.flags.default_vae:
+        vae_filename = get_file_from_folder_list(vae_name, modules.config.path_vae) # существующая логика extend
+    else:
+        vae_filename = None
     if model_base.filename == filename and model_base.vae_filename == vae_filename:
-        return
-
-    model_base = core.load_model(filename, vae_filename)
-    print(f'Base model loaded: {model_base.filename}')
+        return # no-op reload
+    if assembly is not None:
+        assembly.companions.ensure_vae() # скачать ae.safetensors если нет
+    _release_model(model_base) # существующий хелпер extend
+    model_base = core.StableDiffusionModel()
+    import gc
+    gc.collect()
+    ldm_patched.modules.model_management.soft_empty_cache()
+    model_base = core.load_model(filename, vae_filename) # грузит ZImage через ldm_patched
+    model_base.family = family
+    if assembly is not None and model_base.clip is None:
+        # checkpoint несёт clip_target()=None → wire standalone Qwen3-encoder
+        assembly.companions.ensure_text_encoder() # скачать qwen_3_4b.safetensors
+        model_base.clip = assembly.load_text_encoder() # Qwen3-4B
+    print(f'Base model loaded: {model_base.filename} (family={family})')
     print(f'VAE loaded: {model_base.vae_filename}')
     return
+
 
 
 @torch.no_grad()
