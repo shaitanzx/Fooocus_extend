@@ -1,11 +1,25 @@
 import json
 import struct
-
-SDXL, SD15, SD2, SDXL_REFINER, UNSUPPORTED, UNKNOWN = (
-    'sdxl', 'sd15', 'sd2', 'sdxl_refiner', 'unsupported', 'unknown')
+import os
+import modules.config
+SDXL, SD15, SD2, SDXL_REFINER, Z_IMAGE, UNSUPPORTED, UNKNOWN = (
+    'sdxl', 'sd15', 'sd2', 'sdxl_refiner', 'z_image', 'unsupported', 'unknown')
 
 _cache = {}
 
+def get_family(checkpoint_filename):
+ """Семейство по ИМЕНИ файла чекпойнта: резолвит имя→path по modules.config.paths_checkpoints,
+ затем зовёт detect_family_from_file. Никогда не падает (нет файла → UNKNOWN)."""
+    try:
+        for d in modules.config.paths_checkpoints:
+            p = os.path.join(d, checkpoint_filename)
+            if os.path.isfile(p):
+                return detect_family_from_file(p)
+        if os.path.isfile(checkpoint_filename):
+            return detect_family_from_file(checkpoint_filename)
+    except Exception as e:
+        print(f'[model_family] get_family failed: {e}')
+    return UNKNOWN
 def detect_family_from_file(path):
     if path in _cache:
         return _cache[path]
@@ -27,15 +41,28 @@ def detect_family_from_file(path):
             # или 9 входных каналов (native inpaint UNet).
             if family == SD15 and in_ch not in (4, 9):
                 family = UNSUPPORTED
+
+            if family == UNKNOWN:
+                keys = list(header.keys())
+                # discriminant из fwd model_family_detection.py:100-103:
+                # {prefix}x_embedder.weight + любой {prefix}cap_embedder.* → Z_IMAGE
+                # endswith/in — префикс-агностичны: ловят и плоский 'x_embedder.weight'
+                # (Comfy-Org flat-файл), и 'model.diffusion_model.x_embedder.weight'
+                # (hypothetical all-in-one prefixed).
+                if (any(k.endswith('x_embedder.weight') for k in keys) and any('cap_embedder.' in k for k in keys)):
+                family = Z_IMAGE
     except Exception as e:
         print(f'[model_family] header detect failed: {e}')
     _cache[path] = family
     return family
 
 def detect_family_from_model(unet_patcher):
-    from ldm_patched.modules.model_base import SDXL as _SDXL, SDXLRefiner as _Ref
+    from ldm_patched.modules.model_base import SDXL as _SDXL, SDXLRefiner as _Ref, ZImage as _ZImage
+
 
     m = unet_patcher.model
+    if isinstance(m, _ZImage):
+        return Z_IMAGE
     if isinstance(m, _SDXL):
         return SDXL
     if isinstance(m, _Ref):
