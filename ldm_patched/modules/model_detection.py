@@ -1,6 +1,20 @@
 import ldm_patched.modules.supported_models
 import ldm_patched.modules.supported_models_base
 
+from collections.abc import Callable
+from typing import NamedTuple
+
+class ArchitectureDetector(NamedTuple):
+    """One entry in the pluggable architecture detection table used by
+    model_config_from_unet(). `matches` inspects the checkpoint's state dict keys and
+    returns True if this detector recognizes the architecture; `detect_config` is only
+    ever called after `matches` confirmed the keys it needs are present, so it can read
+    tensor shapes unconditionally.
+    """
+    name: str
+    matches: Callable[[list, str], bool]
+    detect_config: Callable[[dict, str, torch.dtype], dict]
+
 def count_blocks(state_dict_keys, prefix_string):
     count = 0
     while True:
@@ -151,6 +165,105 @@ def detect_unet_config(state_dict, key_prefix, dtype):
 
     return unet_config
 
+_DETECTOR_TABLE = [
+    ArchitectureDetector(
+        name="unet",
+        matches=lambda state_dict_keys, key_prefix: f'{key_prefix}input_blocks.0.0.weight' in state_dict_keys,
+        detect_config=detect_unet_config,
+    ),
+]
+
+
+def matches_z_image(state_dict_keys, key_prefix):
+    """Z-Image / Lumina2-NextDiT (FWDF-123, FWDF-124) discriminant: the DiT's
+    patchify projection plus its caption embedder, neither of which any UNet
+    or other currently-registered architecture has.
+
+    Per the ArchitectureDetector contract, this must return True only when
+    every key detect_z_image_config() reads unconditionally is present, so a
+    partial or unrelated DiT checkpoint fails detection gracefully instead of
+    crashing with KeyError inside the config builder.
+    """
+    required = (
+        '{}x_embedder.weight'.format(key_prefix),
+        '{}cap_embedder.1.weight'.format(key_prefix),
+        '{}layers.0.attention.q_norm.weight'.format(key_prefix),
+    )
+    return all(key in state_dict_keys for key in required)
+
+
+Z_IMAGE_PAD_TOKENS_MULTIPLE = 32
+
+
+def detect_z_image_config(state_dict, key_prefix, dtype):
+    """Read NextDiT's (FWDF-123) constructor config off tensor shapes, mirroring
+    ComfyUI's comfy/model_detection.py Z-Image branch. Values that are architectural
+    constants rather than learned tensor shapes (RoPE axes/theta, norm epsilon, FFN
+    width multiplier) are not stored anywhere in the state dict and are set to
+    Z-Image's fixed, published config instead of being inferred.
+    """
+    state_dict_keys = list(state_dict.keys())
+
+    x_embedder_weight = state_dict['{}x_embedder.weight'.format(key_prefix)]
+    dim = x_embedder_weight.shape[0]
+    patch_size = 2
+    in_channels = x_embedder_weight.shape[1] // (patch_size * patch_size)
+
+    cap_feat_dim = state_dict['{}cap_embedder.1.weight'.format(key_prefix)].shape[1]
+
+    head_dim = state_dict['{}layers.0.attention.q_norm.weight'.format(key_prefix)].shape[0]
+    n_heads = dim // head_dim
+
+    n_layers = count_blocks(state_dict_keys, '{}layers.'.format(key_prefix) + '{}.')
+    n_refiner_layers = count_blocks(state_dict_keys, '{}noise_refiner.'.format(key_prefix) + '{}.')
+
+    config = {
+        "dtype": dtype,
+        "image_model": "z_image",
+        "patch_size": patch_size,
+        "in_channels": in_channels,
+        "dim": dim,
+        "n_layers": n_layers,
+        "n_refiner_layers": n_refiner_layers,
+        "n_heads": n_heads,
+        "n_kv_heads": n_heads,
+        "multiple_of": 256,
+        "ffn_dim_multiplier": 8.0 / 3.0,
+        "norm_eps": 1e-05,
+        "qk_norm": True,
+        "cap_feat_dim": cap_feat_dim,
+        "axes_dims": [32, 48, 48],
+        "axes_lens": [1536, 512, 512],
+        "rope_theta": 256.0,
+        "z_image_modulation": True,
+        "time_scale": 1000.0,
+    }
+    # Learned pad tokens mean the checkpoint was trained with 32-token-multiple
+    # padding; ComfyUI keys the same behavior off the same tensor.
+    if '{}cap_pad_token'.format(key_prefix) in state_dict_keys:
+        config["pad_tokens_multiple"] = Z_IMAGE_PAD_TOKENS_MULTIPLE
+    return config
+
+
+def register_detector(name, matches, detect_config):
+    """Register an architecture detector ahead of the terminal UNet fallback.
+
+    `matches(state_dict_keys, key_prefix)` must return True only when the checkpoint
+    has the keys `detect_config` needs to read; `detect_config(state_dict, key_prefix,
+    dtype)` must return a unet_config dict compatible with model_config_from_unet_config().
+    Detectors are tried in registration order, but always before the UNet fallback,
+    since it is never displaced from the end of the table. Names must be unique so a
+    re-registration (e.g. a double import) fails loudly instead of silently
+    accumulating stale entries.
+    """
+    if any(detector.name == name for detector in _DETECTOR_TABLE):
+        raise ValueError(f"architecture detector '{name}' is already registered")
+    _DETECTOR_TABLE.insert(-1, ArchitectureDetector(name, matches, detect_config))
+
+
+register_detector("z-image", matches_z_image, detect_z_image_config)
+
+
 def model_config_from_unet_config(unet_config):
     for model_config in ldm_patched.modules.supported_models.models:
         if model_config.matches(unet_config):
@@ -160,12 +273,26 @@ def model_config_from_unet_config(unet_config):
     return None
 
 def model_config_from_unet(state_dict, unet_key_prefix, dtype, use_base_if_no_match=False):
-    unet_config = detect_unet_config(state_dict, unet_key_prefix, dtype)
-    model_config = model_config_from_unet_config(unet_config)
-    if model_config is None and use_base_if_no_match:
-        return ldm_patched.modules.supported_models_base.BASE(unet_config)
-    else:
-        return model_config
+    state_dict_keys = list(state_dict.keys())
+    for detector in _DETECTOR_TABLE:
+        if not detector.matches(state_dict_keys, unet_key_prefix):
+            continue
+
+        unet_config = detector.detect_config(state_dict, unet_key_prefix, dtype)
+        model_config = model_config_from_unet_config(unet_config)
+        if model_config is not None:
+            return model_config
+        if use_base_if_no_match:
+            return ldm_patched.modules.supported_models_base.BASE(unet_config)
+        if detector is _DETECTOR_TABLE[-1]:
+            # Terminal UNet fallback: preserve the pre-registry contract of returning
+            # None for a UNet-shaped checkpoint that resolves to no supported model,
+            # so sd.py keeps raising its original "Could not detect model type" error
+            # instead of a misleading "architecture 'unet' is unregistered" one.
+            return None
+        raise UnsupportedArchitectureError(detector.name, unet_config)
+
+    return None
 
 def convert_config(unet_config):
     new_config = unet_config.copy()
