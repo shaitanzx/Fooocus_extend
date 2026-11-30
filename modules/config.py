@@ -1427,19 +1427,24 @@ def download_groundingdino_bert() -> str:
 
     return path
 
+Z_IMAGE_TEXT_ENCODER_FILENAME = 'qwen_3_4b.safetensors'
+Z_IMAGE_TEXT_ENCODER_URL = f'https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/text_encoders/{Z_IMAGE_TEXT_ENCODER_FILENAME}
+Z_IMAGE_VAE_FILENAME = 'ae.safetensors'
+Z_IMAGE_VAE_URL = f'https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/vae/{Z_IMAGE_VAE_FILENAME}'
+
 
 
 def z_image_text_encoder_path():
     """Expected on-disk path of the Z-Image companion text encoder — cheap
     (no download, no verification)."""
-    return os.path.join(path_text_encoders, 'qwen_3_4b.safetensors')
+    return os.path.join(path_text_encoders, Z_IMAGE_TEXT_ENCODER_FILENAME)
 
 
 def downloading_z_image_text_encoder():
     load_file_from_url(
-        url='https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/text_encoders/qwen_3_4b.safetensors',
+        url=Z_IMAGE_TEXT_ENCODER_URL,
         model_dir=path_text_encoders,
-        file_name='qwen_3_4b.safetensors'
+        file_name=Z_IMAGE_TEXT_ENCODER_FILENAME
     )
     return z_image_text_encoder_path()
 
@@ -1447,13 +1452,13 @@ def downloading_z_image_text_encoder():
 def z_image_vae_path():
     """Expected on-disk path of the Z-Image companion VAE — cheap (no
     download, no verification); use for reload short-circuit comparisons."""
-    return os.path.join(path_vae, 'ae.safetensors')
+    return os.path.join(path_vae, Z_IMAGE_VAE_FILENAME)
 
 
 def downloading_z_image_vae():
     load_file_from_url(
-        url='https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/vae/ae.safetensors',
+        url=Z_IMAGE_VAE_URL,
         model_dir=path_vae,
-        file_name='ae.safetensors'
+        file_name=Z_IMAGE_VAE_FILENAME
     )
     return z_image_vae_path()
