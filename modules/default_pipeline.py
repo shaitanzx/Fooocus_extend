@@ -118,7 +118,41 @@ def assert_model_integrity():
         if rfam != model_family.SD15:
             raise NotImplementedError('With an SD1.5 base the refiner must also be SD1.5.')
     return True
+def _release_model(model):
+    """Evicts every patcher owned by `model` (base UNet, LoRA-patched UNet
+    clone, CLIP, CLIP vision, VAE) from ldm_patched's resident-model cache.
 
+    unload_model_clones/free_memory/cleanup_models
+    (ldm_patched/modules/model_management.py) have no other call sites in this
+    fork, so without this, an outgoing checkpoint's sampling clones stay
+    pinned in current_loaded_models: eviction only happens lazily, at the
+    incoming checkpoint's first load, meaning both checkpoints' weights are
+    resident in RAM/VRAM at once during a swap -- causing the swap thrash and
+    multi-minute stall this releases (FWDF-187).
+
+    Call BEFORE loading the replacement checkpoint. This only unloads; the
+    caller must immediately rebind its global to a fresh StableDiffusionModel(),
+    then call gc.collect() followed by soft_empty_cache(), in that order --
+    soft_empty_cache()/torch's empty_cache() only frees blocks with no live
+    references, so clearing the cache before the rebind (and before gc drops
+    any remaining cyclic references) leaves the old weights resident.
+    """
+    clip = model.clip
+    clip_with_lora = model.clip_with_lora
+    clip_vision = model.clip_vision
+    vae = model.vae
+
+    patchers = (
+        model.unet,
+        model.unet_with_lora,
+        clip.patcher if clip is not None else None,
+        clip_with_lora.patcher if clip_with_lora is not None else None,
+        clip_vision.patcher if clip_vision is not None else None,
+        vae.patcher if vae is not None else None,
+    )
+    for patcher in patchers:
+        if patcher is not None:
+            ldm_patched.modules.model_management.unload_model_clones(patcher)
 
 @torch.no_grad()
 @torch.inference_mode()
@@ -139,29 +173,15 @@ def refresh_base_model(name, vae_name=None):
         return # no-op reload
     if assembly is not None:
         assembly.companions.ensure_vae() # скачать ae.safetensors если нет
-    # Properly release the previous model before reload. The old code commented
-    # this out (_release_model was an undefined stub), so the previous model (e.g.
-    # the import-time SDXL default realisticStockPhoto) lingered in VRAM AND in
-    # model_management.current_loaded_models -- soft_empty_cache() only calls
-    # torch.cuda.empty_cache(), it does NOT unload cached patchers. Result: on a
-    # model switch VRAM accumulated (old SDXL ~7GB + new z_image), and when
-    # prepare_text_encoder later called load_models_gpu([encoder, expansion]),
-    # free_memory tried to offload the diffusion model to an already-full system
-    # RAM (Qwen3 encoder ~8GB already staged there) -> system OOM / ^C.
-    # free_memory() pops LoadedModels from the cache and moves them to CPU; the
-    # model_base reassign + gc below then frees those CPU tensors for real.
-    if model_base.unet is not None:
-        ldm_patched.modules.model_management.free_memory(
-            1 << 30,  # require 1GB free -> unloads everything currently on the GPU
-            ldm_patched.modules.model_management.get_torch_device(),
-        )
+    _release_model(model_base) # существующий хелпер extend
     model_base = core.StableDiffusionModel()
     import gc
     gc.collect()
     ldm_patched.modules.model_management.soft_empty_cache()
-    ldm_patched.modules.utils.mem_log("PIPE: after release (pre load_model) — VRAM should be ~0 if old model freed")
     model_base = core.load_model(filename, vae_filename) # грузит ZImage через ldm_patched
 
+
+    
     mem_log("PIPE: core.load_model done — checkpoint stage complete")
     model_base.family = family
     if assembly is not None and model_base.clip is None:
