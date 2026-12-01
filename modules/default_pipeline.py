@@ -53,12 +53,24 @@ class FamilyAssembly:
     text_encoder_name: str
     load_text_encoder: Callable[[], object]
 
+_z_image_text_encoder = None
+def _load_z_image_text_encoder():
+    global _z_image_text_encoder
+    if _z_image_text_encoder is None:
+        _z_image_text_encoder = modules.qwen3_text_encoder.load_qwen3_text_encoder(
+            tokenizer_path=os.path.join(modules.config.path_text_encoders, 'qwen3'),
+            weights_path=os.path.join(
+                modules.config.path_text_encoders, 'qwen3',
+                modules.qwen3_text_encoder.QWEN3_WEIGHTS_FILENAME),
+        )
+    return _z_image_text_encoder
+
 _Z_IMAGE_ASSEMBLY = FamilyAssembly(
     companions=COMPANIONS['z_image'], # строка, не Enum
     diffusion_model_type=ZImageDiffusionModel,
     display_name='Z-Image',
     text_encoder_name='Qwen3-4B',
-    load_text_encoder=lambda: modules.qwen3_text_encoder.load_qwen3_text_encoder(tokenizer_path = os.path.join(modules.config.path_text_encoders,'qwen3'), weights_path = os.path.join(modules.config.path_text_encoders,'qwen3',modules.qwen3_text_encoder.QWEN3_WEIGHTS_FILENAME)),
+    load_text_encoder=_load_z_image_text_encoder,
 )
 
 _FAMILY_ASSEMBLY = {'z_image': _Z_IMAGE_ASSEMBLY}
