@@ -5,6 +5,12 @@ import modules.patch
 import modules.config
 import modules.flags
 import ldm_patched.modules.model_management
+
+
+
+from ldm_patched.modules.utils import mem_log
+
+
 import ldm_patched.modules.latent_formats
 import modules.inpaint_worker
 import extras.vae_interpose as vae_interpose
@@ -126,10 +132,14 @@ def refresh_base_model(name, vae_name=None):
     gc.collect()
     ldm_patched.modules.model_management.soft_empty_cache()
     model_base = core.load_model(filename, vae_filename) # грузит ZImage через ldm_patched
+    mem_log("PIPE: core.load_model done — checkpoint stage complete")
     model_base.family = family
     if assembly is not None and model_base.clip is None:
         # checkpoint несёт clip_target()=None → wire standalone Qwen3-encoder
         assembly.companions.ensure_text_encoder() # скачать qwen_3_4b.safetensors
+        mem_log("PIPE: entering load_text_encoder — Qwen3-4B ~8GB (prime OOM suspect)")
+        model_base.clip = assembly.load_text_encoder() # Qwen3-4B
+        mem_log("PIPE: load_text_encoder done — Qwen3 placed")
         model_base.clip = assembly.load_text_encoder() # Qwen3-4B
     print(f'Base model loaded: {model_base.filename} (family={family})')
     print(f'VAE loaded: {model_base.vae_filename}')

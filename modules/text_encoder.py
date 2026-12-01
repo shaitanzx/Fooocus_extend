@@ -25,8 +25,7 @@ import torch
 import modules.config
 from ldm_patched.modules import model_management
 from ldm_patched.modules.model_patcher import ModelPatcher
-from ldm_patched.modules.utils import load_torch_file
-
+from ldm_patched.modules.utils import load_torch_file, mem_log
 
 class TextEncoderError(Exception):
     """Base class for domain errors raised while locating or loading a text encoder.
@@ -204,9 +203,12 @@ class TransformerTextEncoder:
         prompt_template: Optional[PromptTemplate] = None,
         state_dict_adapter: Optional[StateDictAdapter] = None,
     ):
+
         self.prompt_template = prompt_template or IdentityPromptTemplate()
 
+        mem_log("TE: before state_dict load")
         state_dict = load_text_encoder_state_dict(filename)
+        mem_log("TE: state_dict loaded (~8GB CPU spike)")
         if state_dict_adapter is not None:
             state_dict = state_dict_adapter(state_dict)
 
@@ -217,16 +219,19 @@ class TransformerTextEncoder:
         kwargs.setdefault('device', offload_device)
         kwargs.setdefault('dtype', model_management.text_encoder_dtype(load_device))
 
+        mem_log("TE: before module_class(**kwargs)")
         self.cond_stage_model = module_class(**kwargs)
+        mem_log("TE: module created (PEAK — state_dict + module coexist ~16GB)")
 
         try:
             self.cond_stage_model.load_state_dict(state_dict, strict=True)
         except RuntimeError as exc:
             raise TextEncoderStateDictMismatchError(module_class.__name__, str(exc)) from exc
+        mem_log("TE: load_state_dict done")
 
         self.tokenizer = tokenizer
         self.patcher = ModelPatcher(self.cond_stage_model, load_device=load_device, offload_device=offload_device)
-
+        mem_log("TE: ModelPatcher wrapped")
     def tokenize(self, text: str, return_word_ids: bool = False):
         text = self.prompt_template.apply(text)
         return self.tokenizer.tokenize_with_weights(text, return_word_ids)

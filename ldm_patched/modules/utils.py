@@ -28,6 +28,36 @@ def load_torch_file(ckpt, safe_load=False, device=None):
             sd = pl_sd
     return sd
 
+
+def mem_log(label):
+    """Flushed RAM/VRAM snapshot. Colab kills the kernel on system-RAM OOM
+    without a traceback, and un-flushed prints are lost in the stdout buffer
+    when that happens -- so every marker here flushes explicitly. The last
+    [MEM] line printed before a crash is the crash point."""
+    ram = ''
+    try:
+        mi = {}
+        with open('/proc/meminfo') as f:
+            for line in f:
+                if ':' in line:
+                    k, v = line.split(':', 1)
+                    mi[k] = int(v.split()[0])
+        total = mi.get('MemTotal', 0)
+        avail = mi.get('MemAvailable', mi.get('MemFree', 0))
+        used = total - avail
+        ram = f"RAM {used//1024}/{total//1024}MB free {avail//1024}MB"
+    except Exception:
+        pass
+    vram = ''
+    try:
+        if torch.cuda.is_available():
+            vram = (f" | VRAM alloc {torch.cuda.memory_allocated()//1024//1024}MB"
+                    f" reserved {torch.cuda.memory_reserved()//1024//1024}MB")
+    except Exception:
+        pass
+    print(f"[MEM] {label}: {ram}{vram}", flush=True)
+
+
 def save_torch_file(sd, ckpt, metadata=None):
     if metadata is not None:
         safetensors.torch.save_file(sd, ckpt, metadata=metadata)

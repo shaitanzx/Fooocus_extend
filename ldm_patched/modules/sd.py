@@ -530,6 +530,16 @@ def load_checkpoint_guess_config(ckpt_path, output_vae=True, output_clip=True, o
             print("loaded straight to GPU")
             model_management.load_model_gpu(model_patcher)
 
+
+        if inital_load_device != torch.device("cpu"):
+            print("loaded straight to GPU")
+            model_management.load_model_gpu(model_patcher)
+            ldm_patched.modules.utils.mem_log("SD: load_model_gpu done (checkpoint fully placed)")
+
+    
+
+
+
     return model_patcher, clip, vae, vae_filename, clipvision
 
 
