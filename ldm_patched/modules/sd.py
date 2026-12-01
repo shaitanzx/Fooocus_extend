@@ -472,7 +472,7 @@ def load_checkpoint_guess_config(ckpt_path, output_vae=True, output_clip=True, o
     unet_dtype = model_management.unet_dtype(model_params=parameters)
     load_device = model_management.get_torch_device()
     manual_cast_dtype = model_management.unet_manual_cast(unet_dtype, load_device)
-
+    print(f"[DTYPE] parameters={parameters} ({parameters/1e9:.2f}B params) unet_dtype={unet_dtype} manual_cast={manual_cast_dtype} load_device={load_device}")
     class WeightsLoader(torch.nn.Module):
         pass
 
