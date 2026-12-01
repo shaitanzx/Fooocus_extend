@@ -92,7 +92,7 @@ def assert_model_integrity():
     global current_family
     fam = model_family.detect_family_from_model(model_base.unet_with_lora)
     current_family = fam
-    if fam not in (model_family.SDXL, model_family.SD15):
+    if fam not in (model_family.SDXL, model_family.SD15, model_family.Z_IMAGE):
         raise NotImplementedError(
             f"Unsupported base model family: {fam}. Supported: SDXL and SD1.5.")
     if fam == model_family.SD15 and model_refiner.unet is not None:
