@@ -139,12 +139,29 @@ def refresh_base_model(name, vae_name=None):
         return # no-op reload
     if assembly is not None:
         assembly.companions.ensure_vae() # скачать ae.safetensors если нет
-    ###############################_release_model(model_base) # существующий хелпер extend
+    # Properly release the previous model before reload. The old code commented
+    # this out (_release_model was an undefined stub), so the previous model (e.g.
+    # the import-time SDXL default realisticStockPhoto) lingered in VRAM AND in
+    # model_management.current_loaded_models -- soft_empty_cache() only calls
+    # torch.cuda.empty_cache(), it does NOT unload cached patchers. Result: on a
+    # model switch VRAM accumulated (old SDXL ~7GB + new z_image), and when
+    # prepare_text_encoder later called load_models_gpu([encoder, expansion]),
+    # free_memory tried to offload the diffusion model to an already-full system
+    # RAM (Qwen3 encoder ~8GB already staged there) -> system OOM / ^C.
+    # free_memory() pops LoadedModels from the cache and moves them to CPU; the
+    # model_base reassign + gc below then frees those CPU tensors for real.
+    if model_base.unet is not None:
+        ldm_patched.modules.model_management.free_memory(
+            1 << 30,  # require 1GB free -> unloads everything currently on the GPU
+            ldm_patched.modules.model_management.get_torch_device(),
+        )
     model_base = core.StableDiffusionModel()
     import gc
     gc.collect()
     ldm_patched.modules.model_management.soft_empty_cache()
+    ldm_patched.modules.utils.mem_log("PIPE: after release (pre load_model) — VRAM should be ~0 if old model freed")
     model_base = core.load_model(filename, vae_filename) # грузит ZImage через ldm_patched
+
     mem_log("PIPE: core.load_model done — checkpoint stage complete")
     model_base.family = family
     if assembly is not None and model_base.clip is None:
