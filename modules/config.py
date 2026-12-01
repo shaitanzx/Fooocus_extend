@@ -1432,18 +1432,15 @@ Z_IMAGE_TEXT_ENCODER_URL = f'https://huggingface.co/Comfy-Org/Z-Image-Turbo/reso
 Z_IMAGE_VAE_FILENAME = 'ae.safetensors'
 Z_IMAGE_VAE_URL = f'https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/vae/{Z_IMAGE_VAE_FILENAME}'
 
-
-
 def z_image_text_encoder_path():
     """Expected on-disk path of the Z-Image companion text encoder — cheap
     (no download, no verification)."""
-    return os.path.join(path_text_encoders, Z_IMAGE_TEXT_ENCODER_FILENAME)
+    return os.path.join(os.path.join(path_text_encoders,'qwen3'), Z_IMAGE_TEXT_ENCODER_FILENAME)
 
-
-def downloading_z_image_text_encoder():
+def downloading_z_image_text_encoder():   
     load_file_from_url(
         url=Z_IMAGE_TEXT_ENCODER_URL,
-        model_dir=path_text_encoders,
+        model_dir=os.path.join(path_text_encoders,'qwen3'),
         file_name=Z_IMAGE_TEXT_ENCODER_FILENAME
     )
     return z_image_text_encoder_path()
