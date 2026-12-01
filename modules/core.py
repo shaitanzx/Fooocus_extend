@@ -144,7 +144,7 @@ class StableDiffusionModel:
                 range_idx += 1
 
         self.unet_with_lora = self.unet.clone() if self.unet is not None else None
-        self.clip_with_lora = self.clip.clone() if self.clip is not None else None
+        self.clip_with_lora = self.clip.clone() if self.clip is not None and hasattr(self.clip, 'clone') else self.clip
 
         for lora_filename, te_weight, unet_weight, lbw_preset, lbwe_preset in loras_to_load:
             lora_unmatch = ldm_patched.modules.utils.load_torch_file(lora_filename, safe_load=False)
@@ -168,7 +168,7 @@ class StableDiffusionModel:
                     if key not in loaded_keys:
                         print("UNet LoRA key skipped: ", key)
 
-            if self.clip_with_lora is not None and len(lora_clip) > 0:
+            if self.clip_with_lora is not None and len(lora_clip) > 0 and hasattr(self.clip_with_lora, 'add_patches'):
                 loaded_keys = self.clip_with_lora.add_patches(lora_clip, te_weight)
                 print(f'Loaded LoRA [{lora_filename}] for CLIP [{self.filename}] '
                       f'with {len(loaded_keys)} keys at weight {te_weight}.')
