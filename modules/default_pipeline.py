@@ -52,7 +52,7 @@ _Z_IMAGE_ASSEMBLY = FamilyAssembly(
     diffusion_model_type=ZImageDiffusionModel,
     display_name='Z-Image',
     text_encoder_name='Qwen3-4B',
-    load_text_encoder=lambda: modules.qwen3_text_encoder.load_qwen3_text_encoder(tokenizer_path = os.path.join(modules.config.path_text_encoders,'qwen3'), weights_path = os.path.join(modules.config.path_text_encoders,'qwen3')),
+    load_text_encoder=lambda: modules.qwen3_text_encoder.load_qwen3_text_encoder(tokenizer_path = os.path.join(modules.config.path_text_encoders,'qwen3'), weights_path = os.path.join(modules.config.path_text_encoders,'qwen3',modules.qwen3_text_encoder.QWEN3_WEIGHTS_FILENAME)),
 )
 
 _FAMILY_ASSEMBLY = {'z_image': _Z_IMAGE_ASSEMBLY}
