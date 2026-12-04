@@ -1,5 +1,5 @@
 {
-    "default_model": "z_image_turbo_bf16.safetensors",
+    "default_model": "z-image-turbo-fp8-e4m3fn.safetensors",
     "default_refiner": "None",
     "default_refiner_switch": 0.5,
     "default_loras": [
@@ -44,7 +44,7 @@
     "default_aspect_ratio": "896*1152",
     "default_overwrite_step": -1,
     "checkpoint_downloads": {
-        "z_image_turbo_bf16.safetensors": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/diffusion_models/z_image_turbo_bf16.safetensors"
+        "z-image-turbo-fp8-e4m3fn.safetensors": "https://huggingface.co/T5B/Z-Image-Turbo-FP8/resolve/main/z-image-turbo-fp8-e4m3fn.safetensors"
     },
     "embeddings_downloads": {},
     "lora_downloads": {},
