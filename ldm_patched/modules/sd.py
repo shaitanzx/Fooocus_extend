@@ -21,7 +21,7 @@ import ldm_patched.modules.lora
 import ldm_patched.t2ia.adapter
 import ldm_patched.modules.supported_models_base
 import ldm_patched.taesd.taesd
-
+from ldm_patched.modules.args_parser import args
 def load_model_weights(model, sd):
     m, u = model.load_state_dict(sd, strict=False)
     m = set(m)
@@ -471,6 +471,11 @@ def load_checkpoint_guess_config(ckpt_path, output_vae=True, output_clip=True, o
     parameters = ldm_patched.modules.utils.calculate_parameters(sd, "model.diffusion_model.")
     unet_dtype = model_management.unet_dtype(model_params=parameters)
     load_device = model_management.get_torch_device()
+    is_z_image = model_detection.matches_z_image(sd_keys, "model.diffusion_model.")
+
+    if is_z_image:
+        unet_dtype = torch.float8_e4m3fn
+    manual_cast_dtype = model_management.unet_manual_cast(unet_dtype, load_device)    
     manual_cast_dtype = model_management.unet_manual_cast(unet_dtype, load_device)
     print(f"[DTYPE] parameters={parameters} ({parameters/1e9:.2f}B params) unet_dtype={unet_dtype} manual_cast={manual_cast_dtype} load_device={load_device}")
     class WeightsLoader(torch.nn.Module):
@@ -526,10 +531,13 @@ def load_checkpoint_guess_config(ckpt_path, output_vae=True, output_clip=True, o
 
     if output_model:
         model_patcher = ldm_patched.modules.model_patcher.ModelPatcher(model, load_device=load_device, offload_device=model_management.unet_offload_device(), current_device=inital_load_device)
-        if inital_load_device != torch.device("cpu"):
-            print("loaded straight to GPU")
-            model_management.load_model_gpu(model_patcher)
 
+        if inital_load_device != torch.device("cpu"):
+            if unet_dtype in (torch.float8_e4m3fn, torch.float8_e5m2):
+                print("loaded straight to GPU (fp8 untracked -- defer registration to sampler)")
+            else:
+                print("loaded straight to GPU")
+                model_management.load_model_gpu(model_patcher)
 
         if inital_load_device != torch.device("cpu"):
             print("loaded straight to GPU")
