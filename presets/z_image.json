@@ -49,5 +49,5 @@
     "embeddings_downloads": {},
     "lora_downloads": {},
     "previous_default_models": [],
-    "vae_downloads": {"ae.safetensors": "https://huggingface.co/Comfy-Org/Z-Image-Turbo/resolve/main/split_files/vae/ae.safetensors"}
+    "vae_downloads": {}
 }
