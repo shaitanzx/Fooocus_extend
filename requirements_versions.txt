@@ -38,7 +38,7 @@ controlnet-aux==0.0.10
 potracer==0.0.4
 deep-translator==1.11.4
 ultralytics==8.3.227
-mediapipe==0.10.13
+mediapipe==0.10.15
 transformers==4.45.2
 litelama==0.1.7
 ftfy==6.3.1
