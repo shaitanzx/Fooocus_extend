@@ -583,7 +583,7 @@ def on_ui_tabs():
                 input_type = gr.Radio(["Image", "Video"], label="Input Type", value="Image")
                 foreground_input = gr.Image(label="Foreground Image", type="pil", visible=True)
                 foreground_video = gr.Video(label="Foreground Video", visible=False)
-                run_button = gr.Button(label="Run GeekyRemB")
+                run_button = gr.Button("Run GeekyRemB")
 
                 with gr.Group():
                     gr.Markdown("### Foreground Adjustments")
