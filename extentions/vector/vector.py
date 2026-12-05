@@ -21,7 +21,7 @@ def ui():
                         poTransPNGEps = gr.Slider(label="Noise Tolerance",minimum=0,maximum=128,value=16,interactive=True)
                         poTransPNGQuant = gr.Slider(label="Quantize",minimum=2,maximum=255,value=16,interactive=True)  
             with gr.Column():
-                with gr.Box():
+                with gr.Group():
                     with gr.Group():
                         with gr.Row():
                             poKeepPnm = gr.Checkbox(label="Save temp images", value=False)
