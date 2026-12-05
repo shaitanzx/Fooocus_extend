@@ -672,7 +672,7 @@ with shared.gradio_root:
                     with gr.Tab(label='ADetailer', id='adetail_tab') as adetail_tab:
                         with gr.Row():
                             with gr.Column():
-                                adetail_input_image = gr.Image(label='Use with Adetailer, skips image generation', source='upload', type='numpy',image_mode='RGB')
+                                adetail_input_image = gr.Image(label='Use with Adetailer, skips image generation', sources='upload', type='numpy',image_mode='RGB')
 
                     with gr.Tab(label='Metadata', id='metadata_tab') as metadata_tab:
                         with gr.Column():
@@ -1196,7 +1196,7 @@ with shared.gradio_root:
                                     progress_video = gr.Textbox(label="Process",visible=False)
                                     download_video_cl=gr.File(label="Download a videofiles", file_count='multiple',height=260,visible=True)
                                 with gr.Column():  
-                                    first_video = gr.Video(label="First video", source='upload',visible=False,interactive=True)
+                                    first_video = gr.Video(label="First video", sources='upload',visible=False,interactive=True)
                             with gr.Row(): 
                                 clean_frame = grh.Image(label='First Frame',visible=False, source='upload', type='pil', tool='sketch', height=500, brush_color="#FFFFFF", elem_id='cleaner_video_canvas', show_label=True,interactive=True)
                             with gr.Row():
