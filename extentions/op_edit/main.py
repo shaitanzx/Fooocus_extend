@@ -61,7 +61,7 @@ def ui():
           with gr.Row():
             reset_btn_ope = gr.Button(value="Reset")
             json_input_ope = gr.UploadButton(label="Load from JSON", file_types=[".json"], elem_id="openpose_json_button")
-            png_input_ope = gr.UploadButton(label="Detect from Image", file_types=["image"], type="bytes", elem_id="openpose_detect_button")
+            png_input_ope = gr.UploadButton(label="Detect from Image", file_types=["image"], type="binary", elem_id="openpose_detect_button")
             bg_input_ope = gr.UploadButton(label="Add Background Image", file_types=["image"], elem_id="openpose_bg_button")
           with gr.Row():
             preset_list = gr.Dropdown(label="Presets", choices=sorted(presets.keys()), interactive=True)
