@@ -309,7 +309,7 @@ def gui():
             with gr.Row():
                 prompt_code=gr.Textbox(value='',visible=False)
                 last_input=gr.Textbox(value='',visible=False)
-            chatbot = gr.Chatbot(label='Omost chat', scale=1, show_copy_button=True, render=False)
+            chatbot = gr.Chatbot(label='Omost chat', scale=1, buttons='copy', render=False)
             chatInterface = ChatInterface(
                 fn=chat_fn,
                 post_fn=post_chat,
