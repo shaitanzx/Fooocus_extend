@@ -407,11 +407,11 @@ with shared.gradio_root:
                         shared.gradio_root.load(lambda: default_prompt, outputs=prompt)
 
                 with gr.Column(scale=3, min_width=0):
-                    generate_button = gr.Button(label="Generate", value="Generate", elem_classes='type_row', elem_id='generate_button', visible=True)
-                    reset_button = gr.Button(label="Reconnect", value="Reconnect", elem_classes='type_row', elem_id='reset_button', visible=False)
-                    load_parameter_button = gr.Button(label="Load Parameters", value="Load Parameters", elem_classes='type_row', elem_id='load_parameter_button', visible=False)
-                    skip_button = gr.Button(label="Skip", value="Skip", elem_classes='type_row_half', elem_id='skip_button', visible=False)
-                    stop_button = gr.Button(label="Stop", value="Stop", elem_classes='type_row_half', elem_id='stop_button', visible=False)
+                    generate_button = gr.Button("Generate", value="Generate", elem_classes='type_row', elem_id='generate_button', visible=True)
+                    reset_button = gr.Button("Reconnect", value="Reconnect", elem_classes='type_row', elem_id='reset_button', visible=False)
+                    load_parameter_button = gr.Button("Load Parameters", value="Load Parameters", elem_classes='type_row', elem_id='load_parameter_button', visible=False)
+                    skip_button = gr.Button("Skip", value="Skip", elem_classes='type_row_half', elem_id='skip_button', visible=False)
+                    stop_button = gr.Button("Stop", value="Stop", elem_classes='type_row_half', elem_id='stop_button', visible=False)
 
                     def stop_clicked(currentTask):
                         import ldm_patched.modules.model_management as model_management
@@ -579,7 +579,7 @@ with shared.gradio_root:
                                     inpaint_mask_box_threshold = gr.Slider(label="Box Threshold", minimum=0.0, maximum=1.0, value=0.3, step=0.05)
                                     inpaint_mask_text_threshold = gr.Slider(label="Text Threshold", minimum=0.0, maximum=1.0, value=0.25, step=0.05)
                                     inpaint_mask_sam_max_detections = gr.Slider(label="Maximum number of detections", info="Set to 0 to detect all", minimum=0, maximum=10, value=modules.config.default_sam_max_detections, step=1, interactive=True)
-                                generate_mask_button = gr.Button(value='Generate mask from image')
+                                generate_mask_button = gr.Button('Generate mask from image')
 
                                 def generate_mask(image, mask_model, cloth_category, dino_prompt_text, sam_model, box_threshold, text_threshold, sam_max_detections, dino_erode_or_dilate, dino_debug):
                                     from extras.inpaint_mask import generate_mask_from_image
@@ -649,7 +649,7 @@ with shared.gradio_root:
                                     choices=flags.describe_types,
                                     value=modules.config.default_describe_content_type)
                                 describe_apply_styles = gr.Checkbox(label='Apply Styles', value=modules.config.default_describe_apply_prompts_checkbox)
-                                describe_btn = gr.Button(value='Describe this Image into Prompt')
+                                describe_btn = gr.Button('Describe this Image into Prompt')
                                 describe_image_size = gr.Textbox(label='Image Size and Recommended Size', elem_id='describe_image_size', visible=False)
                                 gr.HTML('<a href="https://github.com/lllyasviel/Fooocus/discussions/1363" target="_blank">\U0001F4D4 Documentation</a>')
 
@@ -678,7 +678,7 @@ with shared.gradio_root:
                         with gr.Column():
                             metadata_input_image = grh.Image(label='For images created by Fooocus', source='upload', type='pil')
                             metadata_json = gr.JSON(label='Metadata')
-                            metadata_import_button = gr.Button(value='Apply Metadata')
+                            metadata_import_button = gr.Button('Apply Metadata')
 
                         def trigger_metadata_preview(file):
                             parameters, metadata_scheme = modules.meta_parser.read_info_from_image(file)
@@ -879,7 +879,7 @@ with shared.gradio_root:
                 with gr.Accordion('in generation', open=False,elem_classes="nested-accordion") as gen_acc:
 
                         with gr.TabItem(label='DynamicLoraHelp') as dlora_tab:
-                            toggle_btn = gr.Button(value="ENG / RUS")
+                            toggle_btn = gr.Button("ENG / RUS")
                             def toggle_html(current_html):
                                 en_path = Path(__file__).parent / "dlora.html"
                                 ru_path = Path(__file__).parent / "dlora_rus.html"
@@ -935,11 +935,11 @@ with shared.gradio_root:
                                 translate_enabled = gr.Checkbox(label='Enabled', value=False, elem_id='translate_enabled_el')
                                 tutorial("module_translate.md")
                             with gr.Row():
-                                gtrans = gr.Button(value="Translate")        
+                                gtrans = gr.Button("Translate")        
 
                                 srcTrans = gr.Dropdown(['auto']+langs_sup, value='auto', label='From', interactive=True)
                                 toTrans = gr.Dropdown(langs_sup, value='en', label='To', interactive=True)
-                                change_src_to = gr.Button(value="🔃")
+                                change_src_to = gr.Button("🔃")
                             
                             with gr.Row():
                                 adv_trans = gr.Checkbox(label='See translated prompts after click Generate', value=False)          
@@ -1040,9 +1040,9 @@ with shared.gradio_root:
                           with gr.Column():
                             file_out=gr.File(label="Download a ZIP file", file_count='single',height=260)
                         with gr.Row():
-                          batch_start = gr.Button(value='Start batch', visible=True)
-                          save_output = gr.Button(value='Output --> ZIP')
-                          clear_output = gr.Button(value='Clear Output')
+                          batch_start = gr.Button('Start batch', visible=True)
+                          save_output = gr.Button('Output --> ZIP')
+                          clear_output = gr.Button('Clear Output')
                         with gr.Row():
                           gr.HTML('* "Images Batch Mode" is powered by Shahmatist^RMDA')
                         with gr.Row(visible=False):
@@ -1092,9 +1092,9 @@ with shared.gradio_root:
                                 positive_batch = gr.Radio(label='Base positive prompt:', choices=['None','Prefix','Suffix'], value='None', interactive=True)
                                 negative_batch = gr.Radio(label='Base negative prompt:', choices=['None','Prefix','Suffix'], value='None', interactive=True)
                         with gr.Row():
-                                prompt_delete=gr.Button(value="Delete last row")
-                                prompt_clear=gr.Button(value="Clear Batch")
-                                prompt_start=gr.Button(value="Start batch", visible=True)
+                                prompt_delete=gr.Button("Delete last row")
+                                prompt_clear=gr.Button("Clear Batch")
+                                prompt_start=gr.Button("Start batch", visible=True)
                         with gr.Row():
                                 pos_only=gr.Checkbox(label='only positive prompts', value=True, elem_classes='min_check')
                                 prompt_load=upload_button = gr.UploadButton(label="Load prompts from file",file_count="single",scale=4)
@@ -1141,7 +1141,7 @@ with shared.gradio_root:
                         
                   with gr.TabItem(label=xyz.title()) as xyz_plot:
                     x_type, x_values, x_values_dropdown, y_type, y_values, y_values_dropdown, z_type, z_values, z_values_dropdown, draw_legend, include_lone_images, include_sub_grids, no_fixed_seeds, vary_seeds_x, vary_seeds_y, vary_seeds_z, margin_size, csv_mode,grid_theme,always_random = xyz.ui()
-                    xyz_start=gr.Button(value="Start xyz",visible=True)
+                    xyz_start=gr.Button("Start xyz",visible=True)
                     gr.HTML('* \"X/Y/Z Plot\" is powered by zer0TF. <a href="https://github.com/zer0TF/xyz_plot_script" target="_blank">\U0001F4D4 Document</a>')
                     gr.HTML('* Modification and adaptation for Fooocus is powered by Shahmatist^RMDA')
 
@@ -1301,8 +1301,8 @@ with shared.gradio_root:
                     width_ar = gr.Slider(minimum=64,maximum=2048,step=8,value=512,label='Width', interactive=True)
                     height_ar = gr.Slider(minimum=64,maximum=2048,step=8,value=512,label='Height',interactive=True)
                     lock_ar = gr.Dropdown(choices=choices_ar1,value="Any",label="AspectRatio", show_label=True,interactive=True)
-                    swap = gr.Button(value='Portrait', visible=True)
-                    set_ar = gr.Button(value='Set', visible=True)
+                    swap = gr.Button('Portrait', visible=True)
+                    set_ar = gr.Button('Set', visible=True)
 
                     def locker(lock,width,height):
                         global ar_def, swap_def
@@ -1598,7 +1598,7 @@ with shared.gradio_root:
                     emb_model.change(emb_change,inputs=[emb_model,emb_weight],outputs=[emb_tag],queue=False)   
                     emb_weight.change(emb_change,inputs=[emb_model,emb_weight],outputs=[emb_tag],queue=False)             
                 with gr.Row():
-                    refresh_files = gr.Button(label='Refresh', value='\U0001f504 Refresh All Files', variant='secondary', elem_classes='refresh_button')
+                    refresh_files = gr.Button('Refresh', value='\U0001f504 Refresh All Files', variant='secondary', elem_classes='refresh_button')
             with gr.Tab(label='Advanced'):
                 guidance_scale = gr.Slider(label='Guidance Scale', minimum=1.0, maximum=30.0, step=0.01,
                                            value=modules.config.default_cfg_scale,
@@ -1808,15 +1808,15 @@ with shared.gradio_root:
                       path_embeddings_set = gr.Textbox(label='Embeddings path', value=(modules.config.path_embeddings), show_label=True, interactive=True)
                       path_vae_set = gr.Textbox(label='VAE path', value=process_path(modules.config.path_vae), show_label=True, interactive=True)
                       path_outputs_set = gr.Textbox(label='Outputs path', value=process_path(modules.config.path_outputs), show_label=True, interactive=True)
-                      path_change=gr.Button(value='Apply change paths')
+                      path_change=gr.Button('Apply change paths')
                       preset_name = gr.Textbox(label='Filename new preset', show_label=True, interactive=True)
-                      save_preset_button=gr.Button(value='Save preset')
+                      save_preset_button=gr.Button('Save preset')
                 
                       preset_have = gr.Dropdown(label='Preset',
                                                    choices=modules.config.available_presets,
                                                    value=args_manager.args.preset if args_manager.args.preset else "initial",
                                                    interactive=True)
-                      delete_preset_button=gr.Button(value='Delete preset')
+                      delete_preset_button=gr.Button('Delete preset')
 
                 def dev_mode_checked(r):
                     return gr.update(visible=r)
