@@ -1172,7 +1172,7 @@ with shared.gradio_root:
                                     elem_id='cleaner_gallery',
                                     preview=True,
                                     allow_preview=True,
-                                    show_download_button=True)
+                                    buttons='download')
                             with gr.Row(visible=False):
                                 ext_dir_cl=gr.Textbox(value='batch_cleaner',visible=False) 
                             files_single_cl.upload(lambda: (gr.update(visible=True),gr.update(visible=True)),outputs=[init_img_with_mask,clean_image_button]) \
