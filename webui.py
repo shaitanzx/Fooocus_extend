@@ -944,7 +944,7 @@ with shared.gradio_root:
                             with gr.Row():
                                 adv_trans = gr.Checkbox(label='See translated prompts after click Generate', value=False)          
                             
-                            with gr.Box(visible=False) as viewstrans:
+                            with gr.Group(visible=False) as viewstrans:
                                 gr.Markdown('Tranlsated prompt & negative prompt')
                                 with gr.Row():
                                     p_tr = gr.Textbox(label='Prompt translate', show_label=False, value='', lines=2, placeholder='Translated text prompt')
