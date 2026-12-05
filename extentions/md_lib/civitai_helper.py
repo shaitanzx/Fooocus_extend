@@ -23,9 +23,9 @@ def civitai_help():
             f.write(md_config.ch_civiai_api_key)
         return setting_log.update(value=new_setting)   
 ### with shared.gradio_root:
- with gr.Box(elem_classes="ch_box"):
+ with gr.Group(elem_classes="ch_box"):
     tutorial("md_lib/readme.md")  
- with gr.Box(elem_classes="ch_box"):
+ with gr.Group(elem_classes="ch_box"):
             with gr.Column(elem_classes="justify-bottom"):
                     gr.Markdown("### Settings")
                     dl_civitai_apikey = gr.Textbox(
@@ -46,23 +46,23 @@ def civitai_help():
                     dl_apply.click(apply_settings,inputs=dl_civitai_apikey,outputs=setting_log)
 
 
- with gr.Box(elem_classes="ch_box"):
+ with gr.Group(elem_classes="ch_box"):
             sections.scan_models_section()
 
- with gr.Box(elem_classes="ch_box"):
+ with gr.Group(elem_classes="ch_box"):
             sections.get_model_info_by_url_section()
 
- with gr.Box(elem_classes="ch_box"):
+ with gr.Group(elem_classes="ch_box"):
             gr.Markdown("### Download Model")
             with gr.Tab("Single", elem_id="ch_dl_single_tab"):
                 sections.download_section()
             with gr.Tab("Batch Download"):
                 sections.download_multiple_section()
 
- with gr.Box(elem_classes="ch_box"):
+ with gr.Group(elem_classes="ch_box"):
             sections.scan_for_duplicates_section()
 
- with gr.Box(elem_classes="ch_box"):
+ with gr.Group(elem_classes="ch_box"):
             sections.check_new_versions_section(js_msg_txtbox)
 
         # ====Footer====
