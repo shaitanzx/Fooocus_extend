@@ -437,7 +437,7 @@ def ui():
                 with gr.Row(variant="compact"):
                     with gr.Column(variant="compact"):
                         subject = gr.Dropdown(
-                                        subjects, label="Subject Types", value="all", visible=False)                   
+                                        subjects, label="Subject Types", value=subjects[0], visible=False)                   
                     with gr.Column(variant="compact"):
                         artist = gr.Dropdown(
                                         artists, label="Artists", value="all", visible=False)

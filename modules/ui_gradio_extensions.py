@@ -58,20 +58,20 @@ def javascript_html():
     return head
 
 
-def css_html():
-    style_css_path = webpath('css/style.css')
-    head = f'<link rel="stylesheet" property="stylesheet" href="{style_css_path}">'
-    return head
+# def css_html():
+#     style_css_path = webpath('css/style.css')
+#     head = f'<link rel="stylesheet" property="stylesheet" href="{style_css_path}">'
+#     return head
 
 
 def reload_javascript():
     js = javascript_html()
-    css = css_html()
+    #css = css_html()
 
     def template_response(*args, **kwargs):
         res = GradioTemplateResponseOriginal(*args, **kwargs)
         res.body = res.body.replace(b'</head>', f'{js}</head>'.encode("utf8"))
-        res.body = res.body.replace(b'</body>', f'{css}</body>'.encode("utf8"))
+        #res.body = res.body.replace(b'</body>', f'{css}</body>'.encode("utf8"))
         res.init_headers()
         return res
 
