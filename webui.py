@@ -363,50 +363,7 @@ title = f'Fooocus {fooocus_version.version}'
 
 if isinstance(args_manager.args.preset, str):
     title += ' ' + args_manager.args.preset
-fooocus_theme = gr.themes.Base(
-    primary_hue=gr.themes.colors.blue,
-    secondary_hue=gr.themes.colors.slate,
-    neutral_hue=gr.themes.colors.slate,
-    spacing_size="sm",
-    radius_size="sm",
-    text_size="md",
-).set(
-    body_background_fill="#0b0f19",
-    body_background_fill_dark="#0b0f19",
-
-    block_background_fill="#1f2937",
-    block_background_fill_dark="#1f2937",
-
-    block_border_color="#374151",
-    block_border_color_dark="#374151",
-
-    block_label_background_fill="#1f2937",
-    block_label_background_fill_dark="#1f2937",
-
-    block_label_text_color="#ffffff",
-    block_label_text_color_dark="#ffffff",
-
-    input_background_fill="#1f2937",
-    input_background_fill_dark="#1f2937",
-
-    input_border_color="#374151",
-    input_border_color_dark="#374151",
-
-    input_border_color_focus="#4a8cff",
-    input_border_color_focus_dark="#4a8cff",
-
-    slider_color="#4a8cff",
-    slider_color_dark="#4a8cff",
-
-    button_primary_background_fill="#4a8cff",
-    button_primary_background_fill_dark="#4a8cff",
-
-    button_primary_background_fill_hover="#6aa0ff",
-    button_primary_background_fill_hover_dark="#6aa0ff",
-
-    button_primary_text_color="#ffffff",
-    button_primary_text_color_dark="#ffffff",
-)
+fooocus_theme = gr.Theme.from_hub("VikramSingh178/Webui-Theme")
 shared.gradio_root = gr.Blocks(title=title).queue()
 
 with shared.gradio_root:
