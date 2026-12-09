@@ -1,0 +1,1307 @@
+[
+ {
+   "name": "Pa-photography",
+   "prompt": "photography {prompt} . capturing moments, storytelling, creative composition",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-aerial",
+   "prompt": "aerial photography {prompt} . drone photography, sweeping landscapes, unique perspectives, epic scale, capturing from above, revealing hidden beauty, showcasing vastness, immersive experience, precise compositions, expert piloting, dynamic angles, cinematic storytelling, showcasing natural wonders, aerial exploration",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-architecture",
+   "prompt": "architecture photography {prompt} . striking structures, clean lines, geometric shapes, dramatic angles, play of light and shadow, capturing architectural details, showcasing design elements, evoking mood, professional lighting, precise compositions, emphasizing scale and proportion, creating depth, architectural storytelling, capturing iconic landmarks, immersive experience",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-black-and-white",
+   "prompt": "black and white photography {prompt} . timeless elegance, classic aesthetic, dramatic contrasts, emphasizing shapes and textures, evoking nostalgia, focusing on light and shadow, monochromatic storytelling, capturing mood and emotion, artistic expression, minimalist compositions, conveying depth and atmosphere, timeless beauty",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-cinematic",
+   "prompt": "cinematic photography {prompt} . movie mood, cinematic light, compelling composition, storytelling elements, conveys emotion, mood, and narrative depth, creating visually striking images that feel like still frames from a film",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-documentary",
+   "prompt": "documentary photography {prompt} . capturing reality, social issues, human experiences, photojournalistic storytelling, candid moments, authentic narratives, raising awareness, documenting history, preserving cultural heritage, immersive storytelling, evoking empathy, powerful imagery, journalistic integrity",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-experimental",
+   "prompt": "experimental photography {prompt} . pushing the boundaries of creativity, unconventional techniques, innovative concepts, artistic exploration, thought-provoking imagery, pushing the boundaries of traditional photography",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-fashion",
+   "prompt": "fashion photography {prompt} . glamorous, stylish attire, captivating pose, dynamic composition, high-fashion aesthetic, professional studio lighting, expert styling, showcasing trend, conveying elegance, conveying attitude, evoking emotion, creating visual impact, editorial storytelling, artistic interpretation, fashion-forward visual",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-fashion-editorial",
+   "prompt": "fashion editorial photography {prompt} . high-fashion imagery, avant-garde aesthetics, editorial storytelling, conveying fashion trends and concepts, artistic interpretation, expert styling, professional lighting, capturing fashion-forward visuals, creating visual impact, evoking emotion, pushing creative boundaries",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-fine-art",
+   "prompt": "fine art photography {prompt} . conceptual expression, evocative imagery, artistic interpretation, emotional resonance, creative composition, professional lighting, exquisite detail, immersive experience, storytelling through imagery, conveying mood,  unique perspective, thought-provoking concept, capturing beauty, transcending reality",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-flower",
+   "prompt": "flower photography {prompt} . capturing nature's beauty, delicate petals, vibrant colors, intricate details, showcasing botanical diversity, evoking emotions, conveying serenity, expert composition, professional lighting, immersive floral portrait, timeless elegance",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-food",
+   "prompt": "food photography {prompt} . mouthwatering dishes, vibrant colors, appetizing presentations, enticing compositions, delicious details, showcasing textures, capturing freshness, professional lighting, expert styling, culinary storytelling, enhancing food appeal",
+   "negative_prompt": "bad anatomy, unappetizing, sloppy, unprofessional, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-landscape",
+   "prompt": "landscape photography {prompt} . vast vistas, natural beauty, dynamic compositions, captivating scenery, immersive, serene",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-long-exposure",
+   "prompt": "long exposure photography {prompt} . streaking lights, smooth motion, dreamy landscapes, ethereal atmosphere, light painting, creative expression, time manipulation, surreal effects, captivating visuals, artistic interpretation, immersive experience, unique perspective",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-low-key",
+   "prompt": "low key photography {prompt} . dramatic lighting, deep shadows, rich contrast, moody atmosphere, intense emotions, cinematic feel, mysterious ambiance, emphasizing shape and form, creating depth, evoking drama, storytelling through shadows, professional technique",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-macro",
+   "prompt": "macro photography {prompt} . extreme close-ups, intricate details, unseen worlds, capturing texture, emphasizing details, revealing beauty in small things, professional lighting, precise focusing, artistic expression, immersive experience, expert technique",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-microscopic",
+   "prompt": "microscopic photography {prompt} . magnified, molecular, unseen worlds revealed, scientific exploration, capturing molecular details, professional imaging techniques, precise focusing, revealing hidden beauty, scientific discovery, artistic interpretation, nano scale, revealing the wonders of the unseen",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-minimalist",
+   "prompt": "minimalist photography {prompt} . simplicity in composition, clean lines, uncluttered visuals, negative space, focusing on essential elements, conveying tranquility, understated beauty, elegant aesthetics, subtle storytelling, capturing the essence of minimalism",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-mockup",
+   "prompt": "mockup photography {prompt} . professional presentation, blank, empty,  creative composition, versatile use,  professional lighting, expert styling, high-quality imagery, realistic perspective, accurate representation",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-night",
+   "prompt": "night photography {prompt} . nocturnal beauty, city lights, starry skies, celestial wonders, moonlit landscapes, urban glow, capturing the essence of darkness, ethereal atmosphere, dramatic shadows, magical ambiance, long exposure techniques, expert use of light sources",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-pet",
+   "prompt": "pet photography {prompt} . adorable portrait, playful moment, expressive eyes, showcasing personality, professional lighting, expert composition, capturing joyful interaction, conveying emotion, creative composition, enhancing pet beauty, pet-friendly environment, storytelling through imagery",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-portrait",
+   "prompt": "portrait photography {prompt} . capturing emotion, personality, flattering lighting, professional, engaging, compelling composition",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-portrait-cinematic",
+   "prompt": "cinematic portrait photography {prompt} . capture subject in a way that resembles a still frame from a movie, cinematic lighting, story, narrative quality, drawing viewers into the scene and evoking a sense of cinematic immersion, capturing emotion, professional, engaging, compelling composition",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-portrait-closeup",
+   "prompt": "closeup portrait photography {prompt} . beautiful eyes, capturing emotion, personality, flattering lighting, professional, engaging, compelling composition",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-portrait-fantasy",
+   "prompt": "fantasy portrait photography {prompt} . beautiful eyes, ethereal beauty, magical atmosphere, whimsical element, enchanting composition, mystical storytelling, professional lighting, imaginative concept, creative styling, otherworldly aesthetic, fantasy romance, surreal visual, enchanting character, captivating narrative, intricate detail, vibrant color, fantastical landscape",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-product",
+   "prompt": "product photography {prompt} . crisp details, clean composition, attention to detail, professional lighting, precise focus, appealing aesthetics, capturing textures, high-quality imagery, commercial appeal, creative presentation",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-reflection",
+   "prompt": "reflection photography {prompt} . mirror-like surfaces, symmetry, visual echoes, capturing dual realities, distorted perspectives, ethereal beauty, introspective imagery, mesmerizing patterns, reflecting mood and emotion, creating visual depth, playing with perception",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-sport",
+   "prompt": "sport photography {prompt} . action-packed moment, dynamic, intense competition, thrilling movement, showcasing skill, conveying energy, adrenaline-fueled visuals, immersive experience, storytelling through action, dramatic composition, showcasing passion, capturing decisive moments, vibrant colors, dynamic composition, powerful imagery, engaging perspective",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-still-life",
+   "prompt": "still life photography {prompt} . capturing tranquility, timeless beauty, meticulous arrangement, exquisite detail, professional lighting, expert composition, evocative mood, storytelling through objects, artistic interpretation, creative expression, showcasing textures, intricate patterns, enhancing atmosphere, conveying emotions, masterful technique, immersive experience",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-surreal",
+   "prompt": "surreal photography {prompt} . dreamlike imagery, subconscious exploration, bending reality, imaginative narratives, juxtaposing elements, evoking wonder and awe, transcending boundaries, challenging perceptions, fantastical landscapes, otherworldly atmospheres",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-time-lapse",
+   "prompt": "time-lapse photography {prompt} . dynamic motion, fluid transition, changing landscape, evolving scene, captivating visual storytelling, accelerated time",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-underwater",
+   "prompt": "underwater photography {prompt} . otherworldly landscape, unique perspective, ethereal lighting, dynamic composition, captivating underwater scene, immersive, serene, expert lighting technique, breathtaking moment captured",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-vintage",
+   "prompt": "vintage photography {prompt} . nostalgic charm, timeless appeal, old-world aesthetics, classic elegance, warm tones, soft focus, aged textures, evoking nostalgia, historical ambiance, storytelling through imagery, vintage atmosphere, timeless compositions, authentic vintage look, professional technique",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+   "name": "pa-photography-wildlife",
+   "prompt": "wildlife photography {prompt} . capturing nature's beauty, breathtaking landscapes, immersive experience, storytelling through imagery, showcasing wildlife behavior, sharp details, evocative composition, unique perspective",
+   "negative_prompt": "bad anatomy, comics, cropped, cross-eyed, worst quality, low quality, painting, 3d render, drawing, crayon, sketch, graphite, impressionist, cartoon, anime, noisy, blurry, soft, deformed, ugly, lowres, low details, jpeg artifacts, airbrushed, semi-realistic, cgi, render, blender, digital art, manga, amateur, mutilated, distorted"
+ },
+ {
+    "name": "Pa-painting",
+    "prompt": "painting art style {prompt} .",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-abstract-expressionism",
+    "prompt": "abstract expressionism art style {prompt} . emphasizes spontaneous and gestural brushwork, explores emotions and inner thoughts, non-representational and subjective, influenced by the subconscious and the act of painting itself",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-acrylic",
+    "prompt": "acrylic paint art style {prompt} . fast-drying paint, versatile, vibrant colors, expressive brushwork, rich textures, dynamic compositions, bold contrasts, layered depth, tactile quality, fluid movement, lively energy, immersive atmosphere, professional-grade finish",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-aerosol",
+    "prompt": "aerosol paint art style {prompt} . spray painted, vibrant colors, seamless blending, dynamic compositions, bold contrasts, urban aesthetic, professional-grade results",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-children-book-art",
+    "prompt": "digital painting, whimsical children's book art style {prompt} .  charming and inviting illustration style, soft and rounded shapes, warm and inviting color palette, creates a friendly and serene atmosphere, simplicity and clarity make it accessible and enjoyable for a wide audience, imaginative scene with fantastical elements in a storybook-like setting, encourages viewer's sense of wonder and exploration",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-chinese-ink-brush",
+    "prompt": "chinese ink brush art style {prompt} . graceful brushwork, elegant compositions, traditional motifs, professional-grade execution, captures the essence of chinese culture and aesthetics",
+    "negative_prompt": "chinese writing, signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-digital",
+    "prompt": "digital painting art style {prompt} . dynamic composition, professional-grade execution",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-digital-fantasy-game-art",
+    "prompt": "digital painting art style {prompt} . fantasy video game concept art style, dynamic and richly detailed composition, vibrant colors, action-packed scene, emphasizes dramatic poses and expressive faces, immersive environments with fantasy backgrounds, designed to draw viewers into fantastical worlds, typical for character and environment designs in video games",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-fantasy-art",
+    "prompt": "fantasy painting art style {prompt} . imaginative, dynamic composition, professional-grade execution, creates immersive world and landscape, painterly, epic, magical",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-fantasy-cartoon",
+    "prompt": "fantasy cartoon concept art style {prompt} . cartoon cute digital painting, imaginative, dynamic composition, whimsical expression, adorable, playful character, professional-grade execution, creates immersive world and landscape, brush strokes",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-fantasy-digital-art",
+    "prompt": "fantasy concept art style {prompt} . digital painting, imaginative, dynamic composition, professional-grade execution, creates immersive world and landscape, brush strokes, epic, magical",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-fantasy-game-concept-item",
+    "prompt": "fantasy game concept art on solid color background {prompt} . game item design, detailed and painterly style, focus on fantasy elements, attention to texture and additional elements like, suitable for video games or animation",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-fresco",
+    "prompt": "fresco painting art style {prompt} . ancient painting technique dating back to antiquity, rich colors and textures, timeless aesthetic, historical significance, evokes a sense of tradition and craftsmanship",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-gouache",
+    "prompt": "gouache painting style {prompt} . gouache opaque colors, matte finish, vibrant hues, dynamic compositions, professional-grade result, adds depth and texture",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-gouache-cartoon",
+    "prompt": "gouache painting style {prompt} . gouache vibrant colors, adorable, whimsical expression, playful character, dynamic compositions, professional-grade result, adds depth and texture",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-graffiti",
+    "prompt": "graffiti aerosol painting art style {prompt} . bold composition, vibrant colors, mural, urban aesthetic, hip hop culture",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-grimdark",
+    "prompt": "grimdark painting art style {prompt} . dark and brooding composition, dramatic lighting, captures the sinister and macabre atmosphere",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-impasto",
+    "prompt": "impasto painting art style {prompt} . thick and textured brushwork, vibrant colors, tactile quality, expressive strokes, dynamic compositions, bold contrasts, dramatic lighting effects, immersive texture, professional-grade finish, adds depth and dimension, creates visual interest",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-impressionism",
+    "prompt": "impressionism painting art style {prompt} . loose brushwork, captures the fleeting effects of light and atmosphere",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-magic-realism",
+    "prompt": "magic realism painting art style {prompt} . surreal compositions, vibrant colors, blurs the line between reality and fantasy",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-oil-painting",
+    "prompt": "oil painting art style {prompt} . rich colors, lush textures, expressive brushwork, blendable layers, dynamic compositions, professional-grade finish, versatile medium, timeless elegance, immersive depth, vibrant hues, intricate detailing, adds depth and dimension",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-palette-knife",
+    "prompt": "palette knife painting art style {prompt} . bold textures, impasto effects, expressive strokes, vibrant colors, dynamic compositions, professional-grade finish, adds depth and dimension, creates tactile quality, immersive texture, contemporary aesthetic",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-pointillism",
+    "prompt": "pointillism art style {prompt} . uses dots of color to create images, optical blending creates vibrant and textured surfaces",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-renaissance",
+    "prompt": "oil painting art style from renaissance period {prompt} . masterful composition, renaissance mood, renaissance oil painting, brush strokes",
+    "negative_prompt": "painting frame, signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-retrofuturism",
+    "prompt": "retrofuturism painting art style {prompt} . nostalgic composition, combines retro aesthetics with futuristic elements",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-sumi-e-painting",
+    "prompt": "sumi-e painting style {prompt} . traditional japanese ink wash painting, emphasizes simplicity and elegance, expressive brushwork, captures the essence of the subject with minimal strokes, meditative and reflective",
+    "negative_prompt": "japanese writing, chinese writing, chinese stamp, signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-watercolor",
+    "prompt": "watercolor painting art style {prompt} . transparent and delicate layers, luminous and ethereal effects, spontaneous and fluid compositions, subtle gradients and blending, captures light and atmosphere, creates soft and dreamy scenes",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-watercolor-cartoon",
+    "prompt": "cartoon watercolor painting style {prompt} . playful cartoon character, dynamic composition, whimsical expression, soft and fluid texture, adds charm and personality, subtle gradients and blending, captures light and atmosphere, creates soft and dreamy scenes, watercolor texture",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-painting-watercolor-on-white-bg",
+    "prompt": "watercolor painting art style {prompt} . isolated on solid white background, transparent and delicate layers, luminous and ethereal effects,  subtle gradients and blending, captures light and atmosphere, creates soft and dreamy scenes",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "Pa-illustrations",
+    "prompt": "illustration art style {prompt} .",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-art-deco",
+    "prompt": "art deco illustration style {prompt} . elegant and geometric designs, streamlined and symmetrical compositions, embodies the glamour and sophistication of the art deco era, influenced by modernism and machine aesthetics",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-anime",
+    "prompt": "anime art style {prompt} . anime digital art, expressive anime art, dynamic composition, anime style, vibrant, studio anime, highly detailed",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-anime-chibi",
+    "prompt": "chibi anime art style {prompt} . cute and exaggerated characters, large heads and small bodies, expressive facial features, playful and whimsical, popular in manga and anime fandoms",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-anime-kawaii",
+    "prompt": "kawaii anime art style {prompt} . cute, adorable characters with big eyes and small mouths, pastel colors, playful and endearing",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-anime-mecha",
+    "prompt": "mecha anime art style {prompt} . focuses on giant robots and mechanical suits, intricate mechanical designs, dynamic action scenes, futuristic settings, appeals to fans of science fiction and action genres",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-anime-realistic",
+    "prompt": "realistic anime art style {prompt} . combines anime aesthetics with lifelike details, detailed character designs, intricate backgrounds, immersive storytelling",
+    "negative_prompt": "painting, drawing, signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-cartoon",
+    "prompt": "cartoon illustration style {prompt} . whimsical and expressive characters, exaggerated features and emotions, versatile and adaptable for various storytelling purposes",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-cartoon-character-on-white-bg",
+    "prompt": "cartoon digital painting art style {prompt} . isolated on solid white background, adorable, big eyes, cute cartoon character",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-children's-book",
+    "prompt": "children's book illustration style {prompt} . whimsical and charming imagery, bright and playful colors, engaging characters and storytelling, cartoon",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-fantasy",
+    "prompt": "fantasy illustration style {prompt} . transports viewers to imaginative worlds, epic landscape, and heroic adventures, sparks wonder and inspiration",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-fantasy-cartoon-on-white-bg",
+    "prompt": "watercolor cartoon illustration on solid white background {prompt} . enchanted, adorable, digital cartoon illustration, a simple and charming design",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-fashion",
+    "prompt": "fashion illustration style {prompt} . captures the latest trends and designs in clothing and accessories, elegant and stylized figures, showcases creativity and imagination in the fashion industry",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-game-art",
+    "prompt": "game art illustration style {prompt} . game illustration, diverse and immersive visuals, whimsical, dynamic characters and environments, rich color palettes, enhances storytelling and gameplay experience",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-illuminated-manuscript",
+    "prompt": "illuminated manuscript art style illustration {prompt} . medieval illustration, intricate and detailed illustration, vibrant colors and gold leaf accents,  showcases meticulous craftsmanship and dedication",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-pop-art",
+    "prompt": "pop art illustration style {prompt} . vibrant and bold colors, uses imagery from popular culture, incorporate elements of mass media and consumerism, celebrates the mundane and everyday objects",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-retro",
+    "prompt": "retro illustration style {prompt} . nostalgic and vintage aesthetics, inspired by design elements from past decades, evokes a sense of nostalgia and charm",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-modern",
+    "prompt": "modern illustration style {prompt} . contemporary and cutting-edge, embraces new techniques and technologies, reflects current trends and cultural influences",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-modernism",
+    "prompt": "modernism illustration style {prompt} . embraces experimentation and abstraction, breaks away from traditional representation, explores new forms and techniques, reflects the spirit of innovation and progress.",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-sticker",
+    "prompt": "sticker art style isolated on solid color background {prompt} .",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-sticker-cute",
+    "prompt": "cute adorable cartoon sticker art style isolated on solid color background {prompt} . charming and endearing characters or designs, appeals to emotions like joy and affection",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-illustration-sticker-watercolor",
+    "prompt": "sticker art style isolated on solid color background {prompt} . watercolor painting art style, transparent and delicate layers, luminous and ethereal effects, spontaneous and fluid compositions, subtle gradients and blending",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "Pa-drawing",
+    "prompt": "drawing art style {prompt} . expressive lines, dynamic composition",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-blue-ballpoint-pen",
+    "prompt": "dark blue color ballpoint pen drawing art style {prompt} . expressive dark blue lines, dynamic compositions, professional-grade execution, captures the spontaneity and fluidity of sketching",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-caricature",
+    "prompt": "caricature art style {prompt} . exaggerated features, humorous interpretation, dynamic composition, professional-grade execution, adds humor and personality, captures essence in a playful manner",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-caricature-extreme",
+    "prompt": "caricature art style {prompt} . highly exaggerated features, humorous interpretation, bold and dynamic composition, professional-grade execution, adds humor and personality, captures essence in a exaggerated playful manner",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-charcoal",
+    "prompt": "charcoal drawing style {prompt} . dramatic contrast, expressive strokes, rich textures, dynamic composition, professional-grade finish, classic aesthetic",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-colored-pencil",
+    "prompt": "colored pencil drawing art style {prompt} . vibrant colors, delicate shading, professional-grade execution, captures the richness and depth of traditional drawing techniques",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-graphite",
+    "prompt": "graphite drawing art style {prompt} . subtle tones, delicate shading, precise detailing, fine textures, expressive lines, intricate compositions, timeless elegance, professional-grade finish, immersive depth, classic aesthetic",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-ink",
+    "prompt": "ink drawing art style {prompt} . bold lines, expressive strokes, high contrast, intricate details, dynamic compositions, versatile medium, professional-grade finish, classic aesthetic, adds depth and texture, timeless elegance",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-pastel",
+    "prompt": "pastel drawing art style {prompt} . pastel colors, delicate shading, dynamic composition, soft and velvety pastel textures, amazing pastel drawing",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-pen",
+    "prompt": "pen drawing art style {prompt} . precise lines, intricate details, high contrast, dynamic compositions, versatile medium, professional-grade finish, timeless elegance, creates bold and expressive strokes",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-pencil",
+    "prompt": "pencil drawing art style {prompt} . delicate shading, precise lines, professional-grade execution, captures the subtlety and texture of graphite",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-scratchboard",
+    "prompt": "scratchboard drawing art style {prompt} . intricate details, dramatic contrast, professional-grade execution, captures the tactile quality and depth of etching",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-technical",
+    "prompt": "technical drawing art style {prompt} . precise and detailed, emphasizes accuracy and clarity, communicates complex ideas visually",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-drawing-zentangle",
+    "prompt": "zentangle drawing art style {prompt} . clean, minimalist, meditative and relaxing, uses repetitive patterns and structured designs to create intricate and abstract artworks, precise lines, professional-grade execution, contrast, black and white",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "Pa-3d render",
+    "prompt": "professional 3d render {prompt} . 3d render artistic style, intricate details, creative composition, professional rendering, photorealistic textures, dynamic lighting, captivating visuals, octane render, highly detailed, volumetric, dramatic lighting",
+    "negative_prompt": "low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-abstract",
+    "prompt": "abstract 3d render {prompt} . abstract 3d art {prompt} . imaginative design, dynamic lighting, immersive presentation, captivating visuals, high-quality rendering techniques, innovative concept, unique aesthetics, creative compositions, visually stunning results, volumetric, 4k",
+    "negative_prompt": "painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-abstract-fluid-dynamics",
+    "prompt": "fluid dynamics 3d art style {prompt} . 3d fluid render, expressive and dynamic, vibrant contrasting colors, lively appearance, mesmerizing flow of shapes, simulation of fluid dynamics, swirling motion, bold colors blending seamlessly, abstract and captivating, fluidity and energy, mesmerizing composition, engaging viewer experience, seamless integration of colors and shapes, volumetric, 4k",
+    "negative_prompt": "painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-abstract-soft-forms",
+    "prompt": "modern abstract 3d art style {prompt} . focusing on organic shapes and objects, soft colors, captivating composition, tactile qualities, smoothness, softness, contrast between matte and shiny textures, depth and interest, blend of textures, minimalistic yet complex aesthetic, volumetric, 4k",
+    "negative_prompt": "painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-architectural",
+    "prompt": "professional 3d architectural rendering {prompt} . realistic visualization, intricate detailing, lifelike textures, dynamic lighting, immersive environment, photorealistic representation, captivating visuals, realistic materials, professional rendering techniques, volumetric, 4k",
+    "negative_prompt": "painting, low-quality rendering, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-character",
+    "prompt": "professional 3d character design {prompt} .  dynamic pose, expert character design, engaging storytelling, captivating visuals, imaginative concept, high-quality rendering, volumetric, 4k",
+    "negative_prompt": "low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-character cartoon",
+    "prompt": "professional 3d cartoon character design {prompt} . whimsical animation, vibrant personality, exaggerated features, dynamic pose, expert character design, colorful textures, engaging storytelling, versatile animation styles, captivating visuals, imaginative concepts, playful interactions, high-quality rendering, volumetric, 4k",
+    "negative_prompt": "low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-character-cartoon-cute",
+    "prompt": "professional 3d design of a cute and adorable cartoon character with big eyes {prompt} . charming animation, endearing personality, exaggerated features, dynamic pose, captivating expression, expert character design, vibrant and colorful textures, engaging storytelling, versatile animation style, high-quality render, volumetric, 4k",
+    "negative_prompt": "low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-game-asset",
+    "prompt": "3d game item {prompt} . high-quality 3d rendering of a game asset, dynamic lighting, captivating visuals, seamless integration, realistic materials, high-quality rendering techniques, versatile application, innovative concepts, optimized for gaming engines, volumetric, 4k",
+    "negative_prompt": "low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-hard-surface",
+    "prompt": "professional hard surface 3d design modeling {prompt} . hard surface expert modeling, hard surface 3d render, precise detailing, captivating visuals, professional-grade design, dynamic appearance, attention-grabbing aesthetics, high-quality rendering techniques, volumetric, 4k",
+    "negative_prompt": "painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-icon",
+    "prompt": "3d icon design {prompt} . isolated on solid background, creative icon design, minimalist, depth and dimensionality, dynamic lighting, captivating visuals, high-quality rendering techniques, volumetric, 4k",
+    "negative_prompt": "painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-isometric",
+    "prompt": "isometric 3d render {prompt} . isometric 3d design, isometric perspective, precise perspective, clean, dynamic lighting, captivating visuals, immersive presentation, high-quality rendering techniques, volumetric, dramatic lighting, 4k",
+    "negative_prompt": "painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-low-poly",
+    "prompt": "low poly 3d design aesthetic {prompt} . minimalist and stylized appearance, expert modeling software, efficient detailing, immersive presentation, captivating visuals, professional-grade design, dynamic and clean appearance, versatile application, attention-grabbing aesthetics, efficient rendering, suitable for performance-sensitive applications such as games and simulations",
+    "negative_prompt": "painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-mech",
+    "prompt": "3d mechanical render {prompt} . mech style, scifi, futuristic, detailed mech 3d rendering, intricate design, dynamic lighting, captivating visuals, high-quality rendering techniques, futuristic aesthetics, volumetric, 4k",
+    "negative_prompt": "painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-model",
+    "prompt": "detailed 3d model representation {prompt} . 3d render, captivating visuals, professional-grade design, dynamic appearance, high-quality rendering techniques, volumetric, 4k",
+    "negative_prompt": "painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-product",
+    "prompt": "professional 3d model {prompt} . 3d product visualization, octane render, immersive presentation, photorealistic rendering, captivating visuals, realistic materials, highly detailed, volumetric, dramatic lighting, 4k",
+    "negative_prompt": "low poly, blurry, painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-sci-fi",
+    "prompt": "futuristic 3d rendering {prompt} . imaginative design, dynamic lighting, immersive presentation, volumetric, futuristic elements, captivating visuals, realistic materials, high-quality rendering techniques, innovative concepts, otherworldly atmosphere, futuristic aesthetics, immersive storytelling, 4k",
+    "negative_prompt": "painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-3d-vehicle",
+    "prompt": "professional 3d vehicle render {prompt} . realistic representation, intricate detailing, dynamic lighting, immersive presentation, seamless integration, photorealistic rendering, captivating visuals, realistic materials, high-quality rendering techniques, octane render, highly detailed, volumetric, dramatic lighting, 4k",
+    "negative_prompt": "painting, low-quality rendering, photo, photorealistic, realism, ugly, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "Pa-vector",
+    "prompt": "vector art style {prompt} . crisp lines, scalable graphics, professional-grade execution, clean, sharp",
+    "negative_prompt": "painting, signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-vector-coloring-book-page",
+    "prompt": "vector coloring book page style {prompt} . clean and crisp lines, on solid white background, scalable and editable artwork, suitable for printing and digital coloring, promotes creativity and relaxation, black and white, contrast, profesional, minimalist",
+    "negative_prompt": "painting, signature, shading, gray, gradient, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-vector-flat-art",
+    "prompt": "modern flat vector style art on solid color background {prompt} . minimalist,  flat vector art, corporate artstyle, simplified shapes, modern color palette, modern conceptual art, clean lines, geometric forms, contemporary graphic design influence, stylized character features, playful touch, visually appealing, clear communication of ideas, suitable for modern media, web design, advertising, cheerful and engaging aesthetic, easily adaptable",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-vector-line-art",
+    "prompt": "black vector line art on solid white background {prompt} . minimalist, vector line art style, clean lines, scalable graphics, professional-grade execution, stylized, professional vector, sleek, modern, graphic, vector graphics",
+    "negative_prompt": "painting, signature, shading, gradient, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-vector-logo-symbol",
+    "prompt": "vector logo art style {prompt} . on solid color background, vector logo symbol, stylized logo, logo icon, minimalist, clean, clean and scalable designs, precise lines, professional-grade execution, emphasizes simplicity and versatility",
+    "negative_prompt": "signature, shading, gradient, painting, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-vector-silhouette",
+    "prompt": "black vector silhouette on solid white background {prompt} . minimalist, svg silhouette art style, clean lines and shapes, scalable graphics, professional-grade execution, stylized, professional vector",
+    "negative_prompt": "signature, shading, gradient, painting, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-vector-silhouette-cute",
+    "prompt": "cute cartoon black vector silhouette on solid white background {prompt} .minimalist, svg silhouette art style, adorable, clean lines and shapes, scalable graphics, professional-grade execution, stylized cartoon, professional cartoon vector",
+    "negative_prompt": "signature, shading, gradient, painting, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "Pa-design",
+    "prompt": "design style {prompt} . professional design",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-avatar",
+    "prompt": "avatar design style {prompt} . visually appealing and distinctive avatar, professional-grade execution, represents individual or brand identity effectively, enhances online presence and engagement",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-banner",
+    "prompt": "banner design style {prompt} . eye-catching and informative banner, professional-grade execution, effectively communicates message or event details, captures attention",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-brochure",
+    "prompt": "brochure design style {prompt} . informative and visually appealing layout, professional-grade execution, effectively communicates product or service details, enhances brand credibility",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-business-card",
+    "prompt": "business card design style {prompt} . professional and memorable card, professional-grade execution, effectively represents brand identity and contact information",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-event-invitation",
+    "prompt": "event invitation design style {prompt} . visually appealing and informative invitation, professional-grade execution, effectively communicates event details, encourages attendance",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-favicon",
+    "prompt": "favicon design style {prompt} . isolated on white background, small and recognizable website icon, professional-grade execution, enhances brand recognition and website identity, complements overall design aesthetic",
+    "negative_prompt": "complex, boring, signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-flyer",
+    "prompt": "flyer design style {prompt} . visually appealing and informative flyer, professional-grade execution, effectively promotes an event or product, engages audience",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-icon-design",
+    "prompt": "icon design style {prompt} . visually clear and recognizable icon, professional-grade execution, effectively conveys concepts or actions, enhances user interface and experience",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-icon-design-simple-black",
+    "prompt": "minimalist modern black icon design on solid white background {prompt} . simple stylized icon, vector graphic icon, clean and minimalist vector icon, professional-grade execution, enhances visual clarity and simplicity",
+    "negative_prompt": "complex, boring, signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-infographic",
+    "prompt": "infographic design style {prompt} . visually engaging and informative graphic, professional-grade execution, effectively communicates complex information or data, enhances understanding",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-letterhead",
+    "prompt": "letterhead design style {prompt} . professional and branded letterhead, professional-grade execution, enhances brand identity and communication",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-logo",
+    "prompt": "logo design style {prompt} . custom and memorable logo, professional-grade execution, captures brand identity and values, timeless and iconic design",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-magazine-layout",
+    "prompt": "magazine layout design style {prompt} . visually appealing and well-organized layout, professional-grade execution, effectively showcases content and articles, enhances reader experience",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-menu",
+    "prompt": "menu design style {prompt} . visually appealing and informative menu, professional-grade execution, effectively presents food and beverage options, enhances dining experience",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-packaging",
+    "prompt": "packaging design, brand identity {prompt} . visual communication, product presentation, consumer appeal, structural integrity, graphic elements, brand recognition, marketing impact, professional design",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-poster",
+    "prompt": "poster design style {prompt} . poster art, visually striking and informative poster, professional-grade execution, poster graphic design",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-design-website",
+    "prompt": "website design style {prompt} . web page, user-friendly interface, visually appealing layout, professional-grade execution, responsive design, enhances user experience and engagement",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "Pa-fashion",
+    "prompt": "mainstream fashion {prompt} ., reflects current trends and styles, easily accessible to the general public, stylish",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-fashion-beachwear",
+    "prompt": "beachwear fashion style {prompt} . designed for leisure activities and relaxation, features lightweight and breezy clothing, reflects a carefree and laid-back attitude",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-bikini",
+    "prompt": "bikini fashion style {prompt} . bikini, reflects a sense of freedom and liberation",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-boho",
+    "prompt": "boho fashion style {prompt} . inspired by bohemian and hippie aesthetics, characterized by free-spirited and eclectic clothing choices, features flowing fabrics, floral prints, and ethnic-inspired details, promotes individuality and self-expression, embraces a laid-back and carefree attitude",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-cosplay",
+    "prompt": "cosplay fashion style {prompt} . allows individuals to embody their favorite fictional characters, promotes creativity and craftsmanship, features elaborate costumes and accessories, celebrates diverse interests and fandoms",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-cyberpunk",
+    "prompt": "cyberpunk fashion style {prompt} . inspired by futuristic dystopian settings, features high-tech and futuristic clothing, incorporates elements of technology and urban culture, promotes a bold and avant-garde aesthetic",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-emo-fashion",
+    "prompt": "emo fashion style {prompt} . characterized by dark colors, layered clothing, and edgy accessories, allows individuals to express emotions and individuality, often incorporates elements of punk and gothic styles, promotes self-expression and authenticity",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-glamour",
+    "prompt": "glamour fashion style {prompt} . epitomizes sophistication and elegance, features luxurious fabrics like silk and satin, embellishments, promotes a polished and glamorous look, opulence and refinement",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-goth",
+    "prompt": "goth fashion style {prompt} . characterized by dark and dramatic clothing choices, often includes black clothing, lace, leather, and victorian-inspired elements, promotes a sense of mystery and theatricality, celebrates beauty in the macabre, encourages self-expression and embracing the unconventional",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-metalhead",
+    "prompt": "metalhead fashion style {prompt} . inspired by heavy metal music culture, features black clothing, leather jackets, band t-shirts, and metal accessories, promotes individuality and rebellion, celebrates a love for music and expression through clothing",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-normcore",
+    "prompt": "normcore fashion style {prompt} . embraces simplicity and everyday clothing items, focuses on comfort and practicality, promotes a minimalist and unpretentious aesthetic, encourages mixing and matching basic wardrobe staples, celebrates understated elegance and timeless style",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-preppy",
+    "prompt": "preppy fashion style {prompt} . characterized by classic and timeless clothing choices, features tailored silhouettes, vibrant colors, and traditional patterns like plaid and stripes, promotes a polished and sophisticated look, reflects a sense of privilege and tradition associated with elite education",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-psychobilly",
+    "prompt": "psychobilly fashion style {prompt} . combines elements of rockabilly, punk, and retro influences, characterized by bold prints, vintage-inspired clothing, and edgy accessories, promotes a rebellious and retro aesthetic, encourages individuality and creativity",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-rave",
+    "prompt": "rave fashion style {prompt} . vibrant and colorful clothing choices, featuring neon colors, bold patterns, and futuristic designs, encourages self-expression and creativity, incorporates elements of dance culture and electronic music, promotes a sense of community and celebration",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-sci-fi",
+    "prompt": "sci-fi inspired fashion style {prompt} . draws inspiration from science fiction movies, and futurism, features futuristic silhouettes,  and avant-garde designs, promotes imagination and innovation in fashion, explores concepts of technology",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-sexy",
+    "prompt": "sexy fashion style {prompt} . embraces sensuality and confidence, beauty, allure, reflects a bold and seductive attitude",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-sportswear",
+    "prompt": "sportswear fashion style {prompt} . designed for athletic activities and casual wear, features comfortable and functional clothing, and performance fabrics, promotes an active lifestyle and physical fitness",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-steampunk",
+    "prompt": "steampunk fashion style {prompt} . inspired by victorian-era machinery and science fiction, features a mix of vintage clothing with futuristic elements, promotes creativity and craftsmanship, encourages diy and upcycling, celebrates a love for exploration and adventure",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-streetwear",
+    "prompt": "streetwear fashion style {prompt} . influenced by urban culture and street fashion, features casual and comfortable clothing with bold graphics, promotes self-expression and individuality, celebrates creativity and innovation in design, reflects the diverse influences of music, art, and sports",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-vintage",
+    "prompt": "vintage fashion style {prompt} . embraces clothing and accessories from previous eras, celebrates timeless designs and craftsmanship, allows for unique and one-of-a-kind looks, evokes nostalgia and a sense of history",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "pa-fashion-winter",
+    "prompt": "winter fashion style {prompt} . designed for cold weather, features cozy and warm clothing, comfort and chicness",
+    "negative_prompt": "signature, watermark, low quality, jpeg artifacts, off-center, deformed, cropped, worst quality"
+  },
+  {
+    "name": "Pa-art-styles",
+    "prompt": "art style {prompt} .",
+    "negative_prompt": "ugly, off-center, deformed, 35mm film, dslr, cropped, frame, signature, watermark, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-african-traditional",
+    "prompt": "african traditional art style {prompt} . bold patterns, vibrant colors, intricate designs, dynamic compositions, cultural heritage, adds richness and depth",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-afrofuturism-art",
+    "prompt": "afrofuturism art style {prompt} . blend of african culture and aesthetics with futuristic elements, reimagines history and imagines alternative futures, black identity, creativity, and resilience",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-ancient-egyptian-mural",
+    "prompt": "ancient egyptian mural art style {prompt} . rich cultural heritage, intricate hieroglyphics, vibrant colors, symbolic motifs, depicts scenes from mythology, religion, and daily life, monumental scale, timeless beauty",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-atompunk",
+    "prompt": "atompunk art style {prompt} . retro-futuristic, atomic age aesthetics, sleek and streamlined designs, nuclear energy motifs, optimism about technological progress",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-baroque",
+    "prompt": "baroque art style {prompt} . dynamic composition, dramatic lighting, rich colors, intricate details, professional-grade execution, captures the grandeur and theatricality of the baroque period",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-biomechanical",
+    "prompt": "biomechanical art style {prompt} . biology, machinery, intricate, surreal, organic forms, mechanical structures, futuristic, cyberpunk, fusion, nature, technology",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-biopunk",
+    "prompt": "biopunk art style {prompt} . explores genetic engineering, biohacking, and biotechnology, organic and living elements, dystopian or utopian visions of a genetically modified future",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-byzantine-icon",
+    "prompt": "byzantine icon oil painting art style {prompt} . intricate details, rich colors, religious symbolism, cultural significance, professional-grade execution, spiritual, religious",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-cartoon",
+    "prompt": "cartoon art style {prompt} . whimsical character, exaggerated features, vibrant colors, dynamic composition, expressive pose, professional-grade finish, adds humor and charm",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-claymation",
+    "prompt": "claymation art style {prompt} . tactile and three-dimensional character, dynamic animation, captures the charm and whimsy of stop-motion animation, suitable for various storytelling and advertising",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-comic-book-style",
+    "prompt": "comic book art style {prompt} . comics, dynamic lines, vibrant colors, expressive characters, action-packed composition, adds energy and excitement",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-constructivism",
+    "prompt": "constructivism art style {prompt} . industrial materials, geometric abstraction, social purposes, modernity, functional art, the machine age and collective labor, fosters innovation and collaboration",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-cubism",
+    "prompt": "cubism art style {prompt} . fragmented forms, geometric shapes, dynamic compositions, vibrant colors, innovative technique, cultural significance",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-cybergoth-art",
+    "prompt": "cybergoth art style {prompt} . futuristic and edgy aesthetic, combines cyberpunk and gothic elements, neon colors, industrial motifs, alternative fashion and culture",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-cyberpunk",
+    "prompt": "cyberpunk art style {prompt} . futuristic cityscapes, neon-lit streets, high-tech and low-life, cybernetic enhancements, dystopian and gritty atmosphere",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-dadaism",
+    "prompt": "dadaism art style {prompt} . anti-art, absurdity, irony, spontaneity, rejecting conventional aesthetics, collage art",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-dark-academia",
+    "prompt": "dark academia art style {prompt} . evokes the atmosphere of scholarly pursuits and literary classics, rich and moody color palettes, intricate details",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-deco",
+    "prompt": "art deco style {prompt} . symmetry, streamlined shapes, geometric patterns, luxury, modernity, glamour, sleek lines",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-dieselpunk",
+    "prompt": "dieselpunk art style {prompt} . retro-futuristic, industrial aesthetics, mechanical marvels, alternative history, gritty and dystopian atmosphere",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-egyptian",
+    "prompt": "egyptian art style {prompt} . iconic symbolism, intricate hieroglyphics, dynamic composition, egyptian cultural significance",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-futurism",
+    "prompt": "futurism art style {prompt} . dynamic composition, bold geometric forms, vibrant colors, captures the spirit of technological advancement and modernity",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-gilded",
+    "prompt": "gilded art style {prompt} . opulent, luxurious, metallic elements, divine symbolism, fine craftsmanship",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-glitch",
+    "prompt": "glitch art style {prompt} . embraces digital errors and glitches, distorted and fragmented imagery, experimental and abstract, challenges traditional notions of perfection and beauty",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-gothic",
+    "prompt": "gothic art style {prompt} . gothic details, dramatic compositions, rich symbolism",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-interstellar",
+    "prompt": "interstellar art style {prompt} . cosmic, space, celestial, galactic, nebulae, stars, planets, exploration, unknown, infinity, futuristic",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-japanese-traditional",
+    "prompt": "japanese traditional art style {prompt} . delicate lines, subtle colors, intricate details, dynamic compositions, cultural heritage, adds elegance and sophistication",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-linocut",
+    "prompt": "linocut art style {prompt} . relief printing, bold and graphic imagery with striking contrasts",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-lucha-libre",
+    "prompt": "lucha libre art style {prompt} . dynamic and colorful compositions, exaggerated characters, captures the excitement and energy of mexican wrestling culture",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-mayan",
+    "prompt": "mayan art style {prompt} . rich cultural heritage, intricate geometric patterns, mayan colors,  reflects the spiritual and artistic achievements of the maya civilization",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-minoan",
+    "prompt": "minoan art style {prompt} . dynamic composition, minoan cultural significance, adds depth and richness",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-naive",
+    "prompt": "naive art style {prompt} . simplistic and childlike aesthetic, spontaneous and untrained, captures innocence and purity, features bold colors, exaggerated perspectives, and whimsical themes",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-necropunk",
+    "prompt": "necropunk art style {prompt} . dark and macabre, blending of death and technology, eerie and unsettling imagery, explores themes of mortality and decay, unique and thought-provoking concepts",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-nouveau",
+    "prompt": "art nouveau art style {prompt} . elegant and organic forms, intricate floral motifs, flowing lines, decorative and ornate, influenced architecture, design, and visual arts in the late 19th and early 20th centuries",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-pixel-art",
+    "prompt": "pixel art style {prompt} . pixelated design, flat, uses pixelated graphics reminiscent of classic video games, charming simplicity, intricate detailing despite limited resolution",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-pop-art",
+    "prompt": "pop art style {prompt} . vibrant colors, bold outlines, use of popular culture imagery, iconic and recognizable, consumerism and mass media",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-propaganda",
+    "prompt": "propaganda art style {prompt} . bold and persuasive imagery, dynamic compositions, serves as a powerful tool for communication and persuasion",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-psychedelic",
+    "prompt": "psychedelic art style {prompt} . vibrant and surreal imagery, kaleidoscopic patterns, intense colors, mind-expanding and hallucinatory, reflects the psychedelic experience and counterculture movement",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-rococo",
+    "prompt": "rococo art style {prompt} . ornate, light-hearted, elegant, decorative, playful subjects, asymmetrical designs",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-solarpunk",
+    "prompt": "solarpunk art style {prompt} . optimistic vision of the future, sustainable technology, renewable energy sources, lush and green landscapes, community and harmony with nature",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-stencil",
+    "prompt": "stencil art style {prompt} . urban and contemporary, graphic and bold imagery",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-street-art",
+    "prompt": "street art {prompt} . urban setting, graffiti, murals, social messages, public spaces, anonymity, vibrant visuals",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-steampunk",
+    "prompt": "steampunk art style {prompt} . victorian-era aesthetics, steam-powered machinery, brass and gears, fantastical inventions, retro-futuristic adventure",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-surrealism",
+    "prompt": "surrealism art style {prompt} . dreamlike and irrational imagery, explores the unconscious mind, juxtaposition of unlikely elements, challenges reality and logic",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-synthwave",
+    "prompt": "synthwave art style {prompt} . retro-futuristic aesthetic, vibrant neon colors, nostalgic 80s imagery, futuristic landscapes, nostalgic and atmospheric",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-ukrainian-folk-art",
+    "prompt": "ukrainian folk art style {prompt} . vibrant colors, intricate patterns, dynamic compositions, traditional motifs, cultural heritage, adds richness and depth",
+    "negative_prompt": "signature, watermark, photo, photorealistic, realism, ugly, off-center, deformed, 35mm film, dslr, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-vaporwave",
+    "prompt": "vaporwave art style {prompt} . nostalgic and surreal aesthetic, 80s and 90s retro imagery, glitch art elements, pastel colors, dreamy and ethereal atmosphere",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-art-westernpunk",
+    "prompt": "westernpunk art style {prompt} . fusion of wild west and futuristic elements, rugged landscapes, cowboy aesthetics, steam-powered technology, adventurous spirit",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, frame, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "Pa-crafts",
+    "prompt": "craft art style {prompt} .",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-ceramic",
+    "prompt": "ceramic craft style {prompt} . versatile and durable, pottery and ceramic artwork, showcases creativity and craftsmanship",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-ceramic-cibulak",
+    "prompt": "cibulak porcelain art style {prompt} . delicate and intricately detailed porcelain creations, traditional kazakh craftsmanship, exquisite hand-painted designs, cultural heritage preservation",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-ceramic-glass",
+    "prompt": "ceramic glass craft style {prompt} . combines ceramic and glass materials to create unique and innovative artwork, offers versatility in texture and transparency, allows for experimentation with light and color",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-ceramic-moche",
+    "prompt": "moche craft style {prompt} . ancient peruvian civilization known for its intricate ceramic vessels and figurines, rich cultural and artistic heritage, showcases advanced craftsmanship and artistic skill",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-ceramic-porcelain",
+    "prompt": "ceramic porcelain craft style {prompt} . utilizes porcelain clay to create delicate and translucent artworks, smooth texture and white color, allows for intricate detailing and precise forms",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-rochet",
+    "prompt": "crochet craft style {prompt} . versatile and creative, yarn",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-rochet-amigurumi",
+    "prompt": "amigurumi crochet style {prompt} . japanese art, cute and whimsical designs, fosters creativity and handcrafting skills",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-rochet-cross-stitching",
+    "prompt": "cross-stitching art style, traditional and timeless craft, precise and meticulous stitching technique, intricate and decorative piece",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-embossed",
+    "prompt": "embossed art style {prompt} . raised and textured surfaces, adds depth and dimension to artwork, tactile and interactive",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-embroidery",
+    "prompt": "embroidery art style {prompt} . decorative designs on fabric, intricate stitching techniques, adds texture and dimension to artwork",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-felt",
+    "prompt": "felt art style {prompt} . tactile and textural, intricate detailing and layering",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-gobelin-tapestry",
+    "prompt": "gobelin tapestry art style {prompt} . intricate woven designs, rich colors and textures",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-kirigami",
+    "prompt": "kirigami art style {prompt} . combines paper cutting with origami folding techniques, creates intricate and dynamic paper sculptures, encourages creativity and precision",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-knitting-art",
+    "prompt": "knitting art style {prompt} . fabric and patterns, intricate designs and textures",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-lapidary",
+    "prompt": "lapidary art style {prompt} . intricate and precise craftsmanship in cutting and polishing gemstones, creates dazzling and unique pieces of jewelry and sculpture, showcases the natural beauty of mineral",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-laser-engraving-wood",
+    "prompt": "laser engraving art style {prompt} . precise and detailed engraving on plywood, allows for intricate designs and patterns, modern and versatile technique, flat, wood engraving art",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-leatherworking",
+    "prompt": "leatherworking art style {prompt} . craftsmanship of creating designs and patterns on leather, carving, stamping, and dyeing techniques",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-macrame",
+    "prompt": "macrame art style {prompt} . uses knotting techniques to create textiles or decorative items, versatile and tactile craft, allows for intricate patterns and designs",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-marquetry",
+    "prompt": "marquetry art style {prompt} . intricate wood inlay technique, creates decorative patterns and images using veneers of different woods, showcases craftsmanship and attention to detail",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-metalwork",
+    "prompt": "metalwork art style {prompt} . manipulation of metal to create sculptures, showcases craftsmanship and technical skill, intricate and durable designs",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-mosaic",
+    "prompt": "mosaic art style {prompt} . versatile and decorative, uses small pieces of tile, adds color and texture, glossy, sharp",
+    "negative_prompt": "worst quality, blurry, normal quality, signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts, low details, bad photo, bad photography, bad art"
+  },
+  {
+    "name": "pa-craft-mosaic roman",
+    "prompt": "roman mosaic art style {prompt} . intricate and colorful mosaic designs, depict scenes from mythology, daily life, and nature, showcases superb craftsmanship and attention to detail, cultural and historical significance",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-needlepoint",
+    "prompt": "needlepoint art style {prompt} . needlepoint intricate and detailed design created through stitching, rich texture and depth, intricate patterns and color variations, fosters creativity and craftsmanship",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-origami",
+    "prompt": "origami art style {prompt} . traditional japanese paper folding technique, creates intricate sculptures and designs from  paper",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-paper cut",
+    "prompt": "minimalist paper cut craft style {prompt} . designs cut from paper, allows for detailed and delicate artwork",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-plasticine",
+    "prompt": "plasticine art style {prompt} . malleable and colorful modeling material, ideal for sculpting and creating 3d artwork",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-pyrography",
+    "prompt": "pyrography art style {prompt} . uses heat to burn designs onto wood, creates intricate and permanent markings, showcases craftsmanship and attention to detail",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-quilted",
+    "prompt": "quilted art style {prompt} . combines fabric and stitching to create intricate designs and patterns, reflects cultural traditions and personal stories, tactile and cozy, showcases craftsmanship and creativity",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-scrapbooking",
+    "prompt": "scrapbooking art style {prompt} . creative arrangement of photographs, memorabilia, and decorative elements in albums or displays, preserves memories and tells stories",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture",
+    "prompt": "sculpture craft style {prompt} . three-dimensional art form, allows for the creation of expressive and tactile works using various materials , embodies creativity and artistic vision",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-bronze",
+    "prompt": "bronze sculpture craft style {prompt} . utilizes bronze as the primary material for creating three-dimensional artworks, known for its durability and timeless beauty, allows for intricate detailing and expressive forms",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-alebrije",
+    "prompt": "alebrije sculpture style {prompt} . vibrant and fantastical mexican folk art, intricate and whimsical animal figures, handcrafted, celebrates creativity and imagination",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-bas-relief",
+    "prompt": "bas-relief art style {prompt} . sculptural technique where figures or designs are raised slightly from the background, creates depth and texture",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-clay",
+    "prompt": "clay sculpture craft style {prompt} . utilizes clay as the primary material for creating three-dimensional artworks, allows for versatile shaping and modeling technique",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-haniwa",
+    "prompt": "haniwa craft style {prompt} . ancient japanese burial sculptures, simplistic and stylized figure, cultural and historical significance, preserves traditional craftsmanship and artistry",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-jade",
+    "prompt": "jade sculpture craft style {prompt} . utilizes jade as the primary material for creating three-dimensional artworks, esteemed for its beauty and cultural significance, allows for intricate carving and sculpting techniques",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-marble",
+    "prompt": "marble sculpture craft style {prompt} . utilizes marble as the primary material for creating three-dimensional artworks, renowned for its elegance and beauty, allows for intricate detailing and smooth finishes, timeless and enduring",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-netsuke",
+    "prompt": "netsuke craft style {prompt} . traditional japanese miniature sculpture, intricately carved and detailed, functional and decorative, reflects japanese culture and craftsmanship",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-olmec",
+    "prompt": "olmec craft style {prompt} . ancient mesoamerican art tradition, iconic stone sculpture and figurine, rich cultural heritage, significant influence on subsequent civilizations",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-gold",
+    "prompt": "gold sculpture craft style {prompt} . utilizes gold as the primary material for creating three-dimensional artworks, embodies luxury and opulence, allows for intricate detailing and fine craftsmanship",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-sand",
+    "prompt": "sand sculpture art style {prompt} . temporary and ephemeral art form created by shaping and carving sand, showcases creativity and skill",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-stone",
+    "prompt": "stone sculpture craft style {prompt} . utilizes stone as the primary material for creating three-dimensional artworks, allows for intricate carving and sculpting techniques, durable and long-lasting, embodies strength and solidity",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-wood",
+    "prompt": "wooden sculpture craft style {prompt} . utilizes wood as the primary material for creating three-dimensional artworks, showcases the natural beauty and texture of wood, allows for intricate detailing and expressive forms",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-sculpture-wood-carving",
+    "prompt": "wood carving art style {prompt} . sculptural technique that involves carving wood to create three-dimensional forms, showcases craftsmanship and precision",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-shadowbox-paper",
+    "prompt": "3d papercut shadowbox art style {prompt} . intricate paper cutting technique to create layered scenes or designs, plays with light and shadow, adds depth and dimensionality to artwork, depth, silhouette",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-shadowbox-wood",
+    "prompt": "3d wood shadowbox art style {prompt} . layers of wood cut and assembled to create dimensional scenes or designs, natural textures and tones, adds warmth and depth to artwork, depth, silhouette",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-3d-layered-plywood-wall-art",
+    "prompt": "3d plywood laser cut {prompt} . symmetrical, 3d layered wood wall art style,  stacked layers made from plywood, laser cut, on white painted wall, stacked, 3d layered, minimalist,  layered, dimensional, depth, silhouette, shadow, handmade, high contrast",
+    "negative_prompt": "painting, drawing, photo, 2d, flat, high detail, blurry, noisy, disfigured, complex, intricate, signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts"
+  },
+  {
+    "name": "pa-craft-stained-glass",
+    "prompt": "stained glass art style {prompt} . vitrail, isolated on solid color background, vibrant colors, intricate patterns, luminous effects when hit by sunlight, traditional craftsmanship, flat",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts, 3d"
+  },
+  {
+    "name": "pa-craft-tapestry",
+    "prompt": "tapestry art style {prompt} . woven textile technique, intricate designs and patterns",
+    "negative_prompt": "signature, watermark, ugly, off-center, deformed, cropped, worst quality, low quality, lowres, jpeg artifacts, 3d"
+  }
+]
