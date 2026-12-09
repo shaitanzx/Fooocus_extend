@@ -8,7 +8,7 @@ from transformers.generation.stopping_criteria import StoppingCriteriaList
 import random
 from threading import Thread
 import ldm_patched.modules.model_management as mm
-
+import modules.default_pipeline as pipeline
 import modules.core as core
 import modules.config as config
 import gc
@@ -65,7 +65,6 @@ def defragment_vram():
         print(f"[Omost] Warning during VRAM defragmentation: {e}")
 
 def unload_fooocus_completely():
-    import modules.default_pipeline as pipeline
     print(f"\n[Omost] === Unloading ALL Fooocus models ===")
 
     try:

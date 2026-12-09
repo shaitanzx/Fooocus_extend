@@ -5,7 +5,7 @@ import time
 import gradio as gr
 from PIL import Image
 import ldm_patched.modules.model_management as mm
-
+import modules.default_pipeline as pipeline
 import modules.core as core
 import modules.config
 import modules.util 
@@ -486,7 +486,6 @@ def gui():
             print(f"\n[Caption] Warning during VRAM defragmentation: {e}")
 
     def unload_fooocus_completely():
-        import modules.default_pipeline as pipeline
         print(f"\n[Caption] === Unloading ALL Fooocus models ===")
         try:
             mm.unload_all_models()
