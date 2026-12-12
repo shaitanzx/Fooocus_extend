@@ -8,7 +8,7 @@ Let's look at everything in order.
 2. Native support SD1.5 models
 3. Modules running during generation
    - OneButtonPrompt - prompt generator with many settings
-   - Prompt Translate
+   - Prompt Translate - online and offline translater of prompt
    - PhotoMaker - generating images with a reference face (only SDXL)
    - InstantID - generating images with a reference face (NATIVE FOOOCUS SUPPORT) (only SDXL)
    - FaceEnhancer - face enhancer, face replacementsand upscale in the generated image
@@ -110,8 +110,7 @@ In this tab you can select the hint syntax for different generation models, the 
 This is where you can control the generation of negative prompts
 
 **Prompt Translate**
-![image](https://github.com/user-attachments/assets/6ddff3b1-5e98-43d4-b102-b61176c40c84)
-
+<img width="1175" height="286" alt="image" src="https://github.com/user-attachments/assets/fe137bc2-353a-4226-aed7-a08096467b61" />
 
 Allows to translate both positive and negative prompts from any language into English, both before generation and directly during generation.
 
@@ -661,6 +660,9 @@ All suggestions and questions can be voiced in the [Telegram-group](https://t.me
 
 
 ***Change log***
+
+v9.4.2
+1. Add local translate model in Promp Translate
 
 v9.4.1
  1. Google Colab script update for FooocusExtend and Fooocus (original)
