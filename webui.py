@@ -1610,6 +1610,15 @@ with shared.gradio_root:
                 guidance_scale = gr.Slider(label='Guidance Scale', minimum=1.0, maximum=30.0, step=0.01,
                                            value=modules.config.default_cfg_scale,
                                            info='Higher value means style is cleaner, vivider, and more artistic.')
+                fast_guidance = gr.Slider(label='Style strength in fast modes (Guidance)', minimum=1.0, maximum=3.0, step=0.1,
+                                          value=1.0,
+                                          visible=modules.config.default_performance in ('Extreme Speed', 'Lightning', 'Hyper-SD'),
+                                          info='For Lightning / Hyper-SD / Extreme Speed. 1.0 = negative prompt and the '
+                                               'negative part of styles are ignored (fastest, original behavior). '
+                                               'Values above 1.0 make styles work in fast modes; each step becomes ~2x slower.')
+                performance_selection.change(lambda perf: gr.update(visible=perf in ('Extreme Speed', 'Lightning', 'Hyper-SD')),
+                                             inputs=performance_selection, outputs=fast_guidance,
+                                             queue=False, show_progress=False)
                 sharpness = gr.Slider(label='Image Sharpness', minimum=0.0, maximum=30.0, step=0.001,
                                       value=modules.config.default_sample_sharpness,
                                       info='Higher value means image and texture are sharper.')
@@ -2183,6 +2192,7 @@ with shared.gradio_root:
 
         ctrls += [uov_model]
         ctrls += filters_generation_ctrls
+        ctrls += [fast_guidance]
         setting_types = (gr.Checkbox,gr.Slider,gr.Number,gr.Radio,gr.Dropdown,gr.Textbox,gr.CheckboxGroup)
 
         ctrl_names = {

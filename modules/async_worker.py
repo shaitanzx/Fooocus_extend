@@ -395,6 +395,7 @@ class AsyncTask:
             args.pop()
             for _ in range(43)
         ]
+        self.fast_guidance = min(max(float(args.pop()), 1.0), 3.0)
 
 async_tasks = []
 
@@ -808,6 +809,8 @@ def worker():
             d.append(('Steps', 'steps', async_task.steps))
             d.append(('Resolution', 'resolution', str((width, height))))
             d.append(('Guidance Scale', 'guidance_scale', async_task.cfg_scale))
+            if async_task.performance_selection.value in ('Extreme Speed', 'Lightning', 'Hyper-SD'):
+                d.append(('Fast Guidance', 'fast_guidance', async_task.fast_guidance))            
             d.append(('Sharpness', 'sharpness', async_task.sharpness))
             d.append(('ADM Guidance', 'adm_guidance', str((
                      modules.patch.patch_settings[pid].positive_adm_scale,
@@ -1612,7 +1615,7 @@ def worker():
             hyper_lora_weight = 0.8
             async_task.sampler_name = 'dpmpp_sde_gpu'
             async_task.scheduler_name = 'karras'
-            async_task.cfg_scale = 1.0
+            async_task.cfg_scale = async_task.fast_guidance
             async_task.performance_loras += [
                 (hyper_lora_path, hyper_lora_weight)
             ]
@@ -1623,7 +1626,7 @@ def worker():
 
         async_task.sharpness = 0.0
 
-        async_task.adaptive_cfg = 1.0
+        async_task.adaptive_cfg = async_task.fast_guidance if not async_task.is_sd15 else 1.0
         async_task.type_cfg='CFG Mimicking from TSNR'
         async_task.rescale_cfg=0.3
         async_task.refiner_switch = 1.0
@@ -1655,8 +1658,8 @@ def worker():
             lora_path = modules.config.downloading_sdxl_lightning_lora()
             async_task.sampler_name = 'euler'
             async_task.scheduler_name = 'sgm_uniform'
-            async_task.cfg_scale = 1.0
-            async_task.adaptive_cfg = 1.0
+            async_task.cfg_scale = async_task.fast_guidance
+            async_task.adaptive_cfg = async_task.fast_guidance
             async_task.type_cfg = 'CFG Mimicking from TSNR'
             async_task.rescale_cfg = 0.3
 
@@ -1690,8 +1693,8 @@ def worker():
         async_task.sampler_name = 'lcm'
         async_task.scheduler_name = 'lcm'
         async_task.sharpness = 0.0
-        async_task.cfg_scale = 1.0
-        async_task.adaptive_cfg = 1.0
+        async_task.cfg_scale = async_task.fast_guidance
+        async_task.adaptive_cfg = async_task.fast_guidance
         async_task.type_cfg='CFG Mimicking from TSNR'
         async_task.rescale_cfg=0.3
         async_task.refiner_switch = 1.0
