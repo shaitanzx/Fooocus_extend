@@ -652,6 +652,8 @@ When an image is loaded, the target resolution defaults to the image's own resol
 <img width="377" height="156" alt="image" src="https://github.com/user-attachments/assets/8d560f22-5c9b-4d37-9b1d-15359907b8dc" />
 
 
+
+
 <table>
   <tr>
     <td><a href="https://colab.research.google.com/github/shaitanzx/Fooocus_extend/blob/main/Fooocus_extend_wo_update.ipynb" rel="nofollow"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab" data-canonical-src="https://colab.research.google.com/assets/colab-badge.svg"></a></td><td>Fooocus_extend. Base version 2.5.5</td>
