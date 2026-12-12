@@ -22,7 +22,8 @@ from diffusers.models.attention_processor import AttnProcessor2_0
 from transformers import CLIPTextModel, CLIPTokenizer
 from rembg import remove, new_session
 from modules.model_loader import load_file_from_url
-
+import ldm_patched.modules.model_management as mm
+from extentions.tutorial import tutorial
 # ----------------------------- config -----------------------------
 IC_LIGHT_DIR = os.path.abspath(os.path.join(modules.config.paths_checkpoints[0], '..', 'ic_light'))
 os.makedirs(IC_LIGHT_DIR, exist_ok=True)
@@ -295,10 +296,69 @@ def process(input_fg, prompt, image_width, image_height, seed, steps,
 
     _to_cpu()
     return results
+def defragment_vram():
+    if not torch.cuda.is_available():
+        return    
+    try:
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
+        torch.cuda.ipc_collect()
+        torch.cuda.reset_peak_memory_stats()
+        torch.cuda.synchronize()
+    except Exception as e:
+        print(f"[Omost] Warning during VRAM defragmentation: {e}")
 
+def unload_fooocus_completely():
+    import modules.default_pipeline as pipeline
+    print(f"\n[Omost] === Unloading ALL Fooocus models ===")
+
+    try:
+        mm.unload_all_models()
+        print(f"[Omost] ✓ Models properly unloaded from GPU")
+    except Exception as e:
+        print(f"[Omost] Warning during unload_all_models: {e}")
+
+    if len(mm.current_loaded_models) > 0:
+        for i in range(len(mm.current_loaded_models) - 1, -1, -1):
+            try:
+                m = mm.current_loaded_models.pop(i)
+                m.model_unload()
+                del m
+            except Exception as e:
+                print(f"[Omost] Warning: {e}")
+    try:
+        pipeline.final_unet = None
+        pipeline.final_clip = None
+        pipeline.final_vae = None
+        pipeline.final_refiner_unet = None
+        pipeline.final_refiner_vae = None
+        pipeline.final_expansion = None
+        pipeline.loaded_ControlNets = {}
+    except Exception as e:
+        print(f"[Omost] Warning: {e}")
+
+    try:
+        pipeline.model_base = core.StableDiffusionModel()
+        pipeline.model_refiner = core.StableDiffusionModel()
+    except Exception as e:
+        print(f"[Omost] Warning: {e}")
+
+    gc.collect()
+    
+    if torch.cuda.is_available():
+        torch.cuda.synchronize()
+        torch.cuda.empty_cache()
+        torch.cuda.ipc_collect()
+        torch.cuda.reset_peak_memory_stats()
+        gc.collect()
+        torch.cuda.synchronize()
+
+    defragment_vram()
 
 # ----------------------------- UI ---------------------------------
 def ic_light_ui():
+    with gr.Row():
+        tutorial('ic_light.md')
     with gr.Row():
         with gr.Column():
             input_fg = gr.Image(source='upload', type="numpy", label="Image", height=420)
@@ -342,6 +402,7 @@ def ic_light_ui():
         if input_fg is None:
             gr.Warning('IC-Light: upload an image first.')
             return None
+        unload_fooocus_completely()
         results = process(input_fg, prompt, int(image_width), int(image_height),
                           int(seed), int(steps), a_prompt, n_prompt, float(cfg),
                           float(highres_scale), float(highres_denoise), bg_source)

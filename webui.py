@@ -1252,8 +1252,7 @@ with shared.gradio_root:
                   with gr.TabItem(label='Logo'):
                     watermark.watermark()
                   with gr.TabItem(label='IC-Light'):
-                    with gr.Row():
-                        tutorial('ic_light.md')
+                    
                     ic_light.ic_light_ui()                    
                   with gr.TabItem(label='Photopea') as photopea_tab:
                     PHOTOPEA_MAIN_URL = 'https://www.photopea.com/'
