@@ -68,7 +68,7 @@ from extentions.vector import vector
 
 import extentions.batch as batch
 import extentions.watermark as watermark
-
+import extentions.ic_light as ic_light
 
 import extentions.adetailer.scripts.adetailer as adetailer
 import extentions.cleaner.clean_up_tab as cleaner
@@ -1251,6 +1251,10 @@ with shared.gradio_root:
                     op_editor.ui()
                   with gr.TabItem(label='Logo'):
                     watermark.watermark()
+                  with gr.TabItem(label='IC-Light'):
+                    with gr.Row():
+                        tutorial('ic_light.md')
+                    ic_light.ic_light_ui()                    
                   with gr.TabItem(label='Photopea') as photopea_tab:
                     PHOTOPEA_MAIN_URL = 'https://www.photopea.com/'
                     PHOTOPEA_IFRAME_ID = 'webui-photopea-iframe'
