@@ -24,6 +24,7 @@ from rembg import remove, new_session
 from modules.model_loader import load_file_from_url
 import ldm_patched.modules.model_management as mm
 from extentions.tutorial import tutorial
+import gc
 # ----------------------------- config -----------------------------
 IC_LIGHT_DIR = os.path.abspath(os.path.join(modules.config.paths_checkpoints[0], '..', 'ic_light'))
 os.makedirs(IC_LIGHT_DIR, exist_ok=True)
