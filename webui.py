@@ -2046,7 +2046,7 @@ with shared.gradio_root:
             if adv_trans:
                 task = currentTask
                 if task is not None and getattr(task, 'translate_enabled', False):
-                    pos = getattr(task, 'prompt_en', None)
+                    pos = getattr(task, 'positive_en', None)
                     neg = getattr(task, 'negative_prompt', None)
                     if pos is None:
                         pos = prompt
