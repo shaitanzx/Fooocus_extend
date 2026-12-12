@@ -1419,6 +1419,7 @@ def worker():
                 # Online Google translator (extentions/module_translate.py).
                 prompt, negative_prompt = translate(prompt, prompt_neg=negative_prompt, srcTrans=async_task.srcTrans, toTrans=async_task.toTrans)
             async_task.negative_prompt = negative_prompt
+            async_task.positive_en = prompt
         
         prompts = remove_empty_str([safe_str(p) for p in prompt.splitlines()], default='')
         negative_prompts = remove_empty_str([safe_str(p) for p in negative_prompt.splitlines()], default='')

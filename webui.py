@@ -2042,10 +2042,18 @@ with shared.gradio_root:
         advanced_checkbox.change(lambda x: gr.update(visible=x), advanced_checkbox, advanced_column,
                                  queue=False, show_progress=False) \
             .then(fn=lambda: None, _js='refresh_grid_delayed', queue=False, show_progress=False)
-        def seeTranlateAfterClick(adv_trans, prompt, negative_prompt="", srcTrans="auto", toTrans="en"):
-            if(adv_trans):
-                positive, negative = translate(prompt, negative_prompt, srcTrans, toTrans)
-                return [positive, negative]   
+        def seeTranlateAfterClick(adv_trans, currentTask, prompt, negative_prompt):
+            if adv_trans:
+                task = currentTask
+                if task is not None and getattr(task, 'translate_enabled', False):
+                    pos = getattr(task, 'prompt_en', None)
+                    neg = getattr(task, 'negative_prompt', None)
+                    if pos is None:
+                        pos = prompt
+                    if neg is None:
+                        neg = negative_prompt
+                    return [pos, neg]
+                return [prompt, negative_prompt]
             return ["", ""]
         
         gtrans.click(translate, inputs=[prompt, negative_prompt, srcTrans, toTrans], outputs=[prompt, negative_prompt])
@@ -2534,7 +2542,7 @@ with shared.gradio_root:
             .then(fn=refresh_seed, inputs=[seed_random, image_seed], outputs=image_seed) \
             .then(fn=get_task, inputs=ctrls, outputs=currentTask) \
             .then(fn=generate_clicked, inputs=currentTask, outputs=[progress_html, progress_window, progress_gallery, gallery]) \
-            .then(fn=seeTranlateAfterClick, inputs=[adv_trans, prompt, negative_prompt, srcTrans, toTrans], outputs=[p_tr, p_n_tr]) \
+            .then(fn=seeTranlateAfterClick, inputs=[adv_trans, currentTask, prompt, negative_prompt], outputs=[p_tr, p_n_tr]) \
             .then(lambda: (gr.update(visible=True, interactive=True), gr.update(visible=False, interactive=False), gr.update(visible=False, interactive=False), False),
                   outputs=[generate_button, stop_button, skip_button, state_is_generating]) \
             .then(fn=update_history_link, outputs=history_link) \
