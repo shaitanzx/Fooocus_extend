@@ -1,183 +1,212 @@
 ## What Prompt Translate is For
 ([Читать на русском языке](#для-чего-нужен-prompt-translate))
 
-The extension translates the positive prompt and negative prompt using Google Translate. Translation can be done manually via a button, or you can instruct the extension to translate the text automatically during task processing. By default, the source language is detected automatically, and the translation is performed into English.
+Prompt Translate translates both positive and negative prompts. It offers online translation via Google Translate as well as a local model, MarianMT. Automatic translation can be integrated into the prompt processing workflow, while a **Translate** button allows for manual translation. In offline mode, the tool detects non-English text and translates it into English. In online mode, you can specify the source and target languages.
 
-## Quick Start: Automatically Translate Text During Generation
+## Getting Started
 
-1. Open the **`Prompt Translate`** tab.
-2. Set **`From`** to `auto` if you do not want to specify the source text language manually.
-3. Leave **`To`** as `en` to translate the prompt into English.
-4. Enable **`Enabled`**.
-5. Enter the image description in the standard positive prompt field. Fill in the negative prompt if necessary.
-6. Click the standard **Generate** button.
+1. Go to **Extensions → In Generation → Prompt Translate**.
+2. Choose between the online Google Translate service or the local offline model.
+3. Enter your positive prompt in the standard prompt field; provide a negative prompt if needed.
+4. To enable automatic translation, check the **Enabled** box. For manual translation, use the corresponding **Translate** button.
 
-The translation is used during task processing, before the generator parses the prompt. It does not replace the original text in the main interface field. If you need a translation that you can check or edit before generation, use the **`Translate`** button.
-
-## Panel Elements and Their Settings
+## Interface Elements and Settings
 
 ### `Enabled`
 
-**Default:** disabled.
+**Default:** Disabled.
 
-Enables automatic translation during prompt processing. When the checkbox is disabled, the mere fact of selecting languages does not trigger automatic translation. The manual **`Translate`** button works independently of this checkbox.
+When enabled, this feature translates your positive and negative prompts during the generation process—before the text is prepared for the model. The original text in the visible prompt fields remains unchanged. This setting does not affect the manual translation buttons; they remain functional even if **Enabled** is turned off.
 
-When enabled, it translates both the positive and negative prompts, provided the respective fields are not empty. The translator is called internally during task processing, so the main prompt text in the interface remains in its original language.
+The **Use offline model (local MarianMT)** option determines which translation engine is used for automatic translation. If disabled, the tool uses Google Translate based on the **From** and **To** language settings. If enabled, the extension detects the language and translates any non-English segments into English; the **From** and **To** settings do not apply when using this local mode.
 
-### `Translate`
+### `Translate (online)`
 
-This button triggers the translation immediately, without waiting for generation and without requiring **`Enabled`** to be turned on. It translates the positive and negative prompts into the selected languages, then writes the result back into the main prompt fields. The text is also passed to the translation preview fields.
+This button appears when the offline mode is disabled. It translates any non-empty positive or negative prompts from the **From** language to the **To** language and displays the results in the preview fields. This button functions independently of the **Enabled** setting. The original text in the main prompt fields will not be replaced. To view the preview fields, enable **See translated prompts after click Generate**; this checkbox reveals the preview area.
 
-If the source field is empty or contains only spaces, the function returns an empty string for it. Therefore, after clicking the button, an empty prompt or negative prompt will remain empty.
+The code sends the complete, non-empty text via `GoogleTranslator`. Unlike the local mode, online translation does not break the text down into protected segments. This feature requires access to an external translation service. Do not use this mode for confidential text if you do not wish to transmit it to an external translation provider.
+
+### `Translate (offline)`
+
+This button appears when **Use offline model (local MarianMT)** is enabled. It translates the positive and negative prompt text, displaying the results only in the preview fields. The main prompt fields remain unchanged; the **Enabled** checkbox is not required for manual translation. To view the preview fields, enable **See translated prompts after click Generate**; this checkbox reveals the preview area.
+
+When used for a specific language for the first time, the local translator attempts to download a Helsinki-NLP OPUS-MT model (typically 300–500 MB) into the translator's model directory. Once downloaded, the model can be used without an internet connection. Offline translation automatically detects the language and translates it into English; the language selection controls apply only to online translation.
+
+The local translator attempts to preserve existing English segments and special prompt markers—such as `<lora:...>`, `__wildcards__`, `[[arrays]]`, and weights like `(word:1.2)`—while translating the non-English text. If the model fails to download or an error occurs during translation, the system logs a message and uses the original text for the corresponding prompt.
 
 ### `From`
 
 **Default:** `auto`.
 
-Select the language in which the source prompt is written. The `auto` value asks Google Translate to detect the language automatically. You can also select a specific language from the available list. The list is populated at interface startup with the language codes supported by the current version of `GoogleTranslator`.
-
-If the source text language is known, selecting a specific language can help with short or mixed phrases. If you are unsure, leave it as `auto`.
+Select the source language for **online translation**. Setting this to `auto` allows Google Translate to determine the language automatically. The list is populated with language codes supported by the installed version of `GoogleTranslator`. Manual selection can be useful for short phrases or text containing ambiguous language. This setting does not affect local, offline translation.
 
 ### `To`
 
 **Default:** `en`.
 
-Select the target language from the same list of supported languages. The initial setting is aimed at English, which is frequently used in text descriptions for generation. Change it if you need to translate into another language.
+Select the target language for **online translation**. By default, text is translated into English. This setting does not affect local, offline translation, which always translates into English.
 
 ### `🔃` Button
 
-Swaps the selected source and target languages if `From` is set explicitly and the languages differ. If `From` is set to `auto` or the languages match, the button reverts to the default pair: `From = auto`, `To = en`.
+Swaps the source and target languages ​​for online translation, provided that **From** is explicitly set and differs from **To**. If **From** is set to `auto`, or if the selected source and target languages ​​are the same, the button resets the settings to `From = auto` and `To = en`. This has no effect on offline translation.
+
+### `Use offline model (local MarianMT)`
+
+**Default:** Disabled.
+
+Enable this checkbox to use a local translator instead of Google Translate. The interface updates the button label, changing **Translate (online)** to **Translate (offline)**. When enabled, this selection also determines the translator used for generation. The required model is downloaded upon first use, then stored and run locally.
 
 ### `See translated prompts after click Generate`
 
-**Default:** disabled.
+**Default:** Disabled.
 
-Shows two preview fields: `Prompt translate` and `Negative Translate`. If the checkbox is enabled, after the standard **Generate** button completes, the extension translates the text from the main fields once again and displays the result in these fields. The preview only displays the translation: it does not replace the entered prompt by itself.
+Displays the **Prompt translate** and **Negative Translate** preview fields. Once a standard **Generate** operation is complete, the extension populates these fields with the translation used during the task (if auto-translation was enabled). If auto-translation was disabled, the callback simply displays the original prompt without performing any translation.
 
-This preview is tied to the standard **Generate** button. It is not connected to the separate launch buttons for Prompt Batch or Image Batch. However, the automatic translation itself can still work in batch tasks if **`Enabled`** is turned on.
+This post-generation preview is linked to the standard **Generate** button. Separate trigger buttons **Prompt Batch** and **Image Batch** do not trigger this callback. Manual online and offline translation also write their results to the preview fields; if that section is hidden, enable this checkbox to view the output.
 
-## Manual Translation Before Generation
+## Automatic Translation During Generation
 
-1. Leave **`Enabled`** disabled if you do not want the text to be translated again during the generation process.
-2. Select a language in **`From`** or leave it as `auto`.
-3. Select the target language in **`To`**.
-4. Fill in the positive and, if needed, the negative prompt.
-5. Click **`Translate`**.
-6. Review the translated text in the main fields. Edit it if necessary and click **Generate**.
+1. Open the **Prompt Translate** tab.
+2. Enable **Enabled**.
+3. Select either online or offline translation.
+4. For online translation, specify the **From** and **To** languages. For offline translation, no language selection is required.
+5. Enter your prompt (and negative prompt, if needed) into the standard input fields.
+6. Start the generation process.
 
-This method is convenient when you need to check the translation before sending the text to the generator. Note: manual translation overwrites the contents of the main prompt fields, so the original text will not remain in them automatically.
+Translation occurs when a task undergoes prompt processing. This applies to standard generation as well as text-based tasks from **Prompt Batch**, as every item in the queue passes through the generation worker. **Image Batch** entries also utilize this setting, provided the selected action involves processing a text prompt.
 
-## Modes Where Translation Works
+## Manual Translation
 
-### Standard Generation
+### Online: Translate and Replace Main Prompt Fields
 
-With **`Enabled`** turned on, the positive and negative prompts are translated in the handler of each task before further preparation for generation. When manually clicking **`Translate`**, the text changes immediately, even if **`Enabled`** is disabled.
+1. Ensure **Use offline model (local MarianMT)** is disabled.
+2. Select the **From** and **To** languages.
+3. Enter your prompt (and negative prompt, if needed).
+4. Click **Translate (online)**.
+5. Review the translation in the main fields, make any necessary edits, and start the generation.
 
-### Prompt Batch
+### Offline: View Translation
 
-Prompt Batch runs multiple text tasks sequentially. For each task undergoing standard prompt processing, an enabled **`Enabled`** applies the translation with the selected `From` and `To`. If preview is used, note that it is updated only by the standard **Generate** button chain, not by the Prompt Batch launch button.
+1. Enable **Use offline model (local MarianMT)**.
+2. Enable **See translated prompts after click Generate** to display the preview fields.
+3. Enter your prompt (and negative prompt, if needed).
+4. Click **Translate (offline)**.
+5. View the English translation in the preview fields. The original prompt fields will remain unchanged.
 
-## What the Result Is
+The offline translation button only displays the result; it does not copy the translated text back into the main prompt fields. To use local translation during generation, enable the **Enabled** option and proceed with the standard generation process.
 
-Prompt Translate does not create a separate translation file. With manual translation, the result is placed in the main prompt fields, as well as in the preview fields. With automatic translation, the text is used internally within the task; the image is saved in the standard Fooocus Extend manner.
+## Results and Troubleshooting
 
-The code explicitly uses `GoogleTranslator`, not a local translation model. This means the translation depends on the availability of the external Google Translate service via `deep-translator` and a network connection. Do not send confidential texts through this mode if you do not want to pass them to an external translator.
+Prompt Translate does not create files on its own. Generation results are saved using the standard Fooocus Extend mechanism. Manual online translation populates the preview area. Manual offline translation also populates only the preview area.
 
-## If Translation Fails
-
-- **After Generate, the prompt remains in the original language.** Check if **`Enabled`** is turned on. Selecting `From` and `To` does not enable automatic translation by itself.
-- **The `Translate` button replaced my words, and I need the original back.** The manual button writes the translation directly into the main fields. Restore the original text manually or paste it again from a saved copy. To check without replacing the original, enable **`See translated prompts after click Generate`** and use the standard Generate button.
-- **The translation does not appear or generation ends with an error.** The implementation calls the translator directly and does not contain its own error handling. Check your internet access and the availability of Google Translate; for short text with an ambiguous language, try selecting `From` manually, and `en` as the target.
+- **Automatic translation did not work.** Ensure that **Enabled** is selected. Simply choosing languages ​​or enabling an offline model does not automatically activate translation.
+- **Offline results are not visible.** Enable **See translated prompts after click Generate** to display the preview area.
+- **Local translation failed during the first use.** Upon the first run, the system downloads a language model. Ensure your computer can connect to the model host for this initial download; subsequent uses will rely on a local copy. If a translation error occurs, the original text is returned.
+- **Online translation failed.** The function calls `GoogleTranslator` directly and does not catch exceptions. Check your network connection and try again; for short or ambiguous text, manually specify the **From** language.
 
 ## Для чего нужен Prompt Translate
 ([Read in English](#what-prompt-translate-is-for))
 
-Расширение переводит положительный prompt и отрицательный prompt с помощью переводчика Google. Перевод можно сделать вручную кнопкой или поручить расширению автоматически переводить текст при обработке задания. По умолчанию исходный язык определяется автоматически, а перевод выполняется на английский.
+Prompt Translate переводит положительный и отрицательный prompt. Доступны онлайн-перевод через Google Translate и локальная модель MarianMT. Автоперевод включается в обработку prompt; кнопка **Translate** позволяют вручную получить перевод. Офлайн-режим переводит распознанный неанглийский текст на английский. В онлайн-режиме можно выбрать исходный и целевой языки.
 
-## Быстрый старт: автоматически переводить текст при генерации
+## Перед началом
 
-1. Откройте вкладку **`Prompt Translate`**.
-2. Установите **`From`** в `auto`, если не хотите задавать язык исходного текста вручную.
-3. Оставьте **`To`** равным `en`, чтобы перевести prompt на английский.
-4. Включите **`Enabled`**.
-5. Введите описание изображения в обычное поле положительного prompt. При необходимости заполните отрицательный prompt.
-6. Нажмите обычную кнопку **Generate**.
+1. Откройте **Extention → in generation → Prompt Translate**.
+2. Выберите онлайн-перевод Google Translate или локальную офлайн-модель.
+3. Введите положительный prompt в обычное поле prompt. Отрицательный prompt заполните при необходимости.
+4. Для автоперевода включите **Enabled**. Для ручного перевода используйте соответствующую кнопку Translate.
 
-Перевод используется во время обработки задания, до разбора prompt генератором. Он не заменяет исходный текст в основном поле интерфейса. Если нужен перевод, который можно проверить или отредактировать до генерации, используйте кнопку **`Translate`**.
-
-## Элементы панели и их настройки
+## Элементы интерфейса и настройки
 
 ### `Enabled`
 
 **По умолчанию:** выключено.
 
-Включает автоматический перевод при обработке prompt. Когда флажок выключен, сам факт выбора языков не запускает автоматический перевод. Ручная кнопка **`Translate`** работает независимо от этого флажка.
+Включает перевод положительного и отрицательного prompt во время генерации — до подготовки текста для модели. Исходный текст в видимых полях prompt при этом не заменяется. Флажок не управляет ручными кнопками: ими можно пользоваться, даже если **Enabled** выключен.
 
-Включённый режим переводит как положительный prompt, так и отрицательный, если соответствующие поля не пусты. Переводчик вызывается внутри обработки задания, поэтому основной текст prompt в интерфейсе остаётся исходным.
+Параметр **Use offline model (local MarianMT)** определяет, какой переводчик используется при автопереводе. Если он выключен, применяется Google Translate с настройками **From** и **To**. Если включён, Extend определяет язык и переводит неанглийские фрагменты на английский; **From** и **To** не задают язык для этого локального режима.
 
-### `Translate`
+### `Translate (online)`
 
-Кнопка запускает перевод немедленно, не дожидаясь генерации и не требуя включать **`Enabled`**. Она переводит положительный и отрицательный prompt по выбранным языкам, затем записывает результат обратно в основные поля prompt. Текст также передаётся в поля предпросмотра перевода.
+Эта кнопка видна, когда офлайн-режим выключен. Она переводит непустые положительный и отрицательный prompt с языка **From** на язык **To**, записывает перевод в поля предпросмотра. Кнопка работает независимо от **Enabled**. Основной текст заменён не будет. Чтобы увидеть поля предпросмотра, включите **See translated prompts after click Generate**: этим флажком показывается область предпросмотра.
 
-Если исходное поле пустое или содержит только пробелы, функция для него возвращает пустую строку. Поэтому после нажатия кнопки пустой prompt или negative prompt останется пустым.
+Код отправляет полный непустой текст через `GoogleTranslator`; в отличие от локального режима, онлайн-перевод не разбивает текст на защищённые фрагменты. Для работы требуется доступ к внешнему сервису перевода. Не используйте этот режим для конфиденциального текста, если не хотите передавать его внешнему переводчику.
+
+### `Translate (offline)`
+
+Эта кнопка видна, когда включён **Use offline model (local MarianMT)**. Она переводит положительный и отрицательный текст только в поля предпросмотра. Основные поля prompt не заменяются; флажок **Enabled** для ручного перевода не требуется. Чтобы увидеть поля предпросмотра, включите **See translated prompts after click Generate**: этим флажком показывается область предпросмотра.
+
+При первом использовании для языка локальный переводчик пытается загрузить модель Helsinki-NLP OPUS-MT размером обычно 300–500 МБ в папку моделей переводчика. После загрузки модель можно применять без интернета. Офлайн-перевод определяет язык сам и переводит на английский; переключатели языков относятся к онлайн-переводу.
+
+Локальный переводчик старается сохранить английские фрагменты и специальные маркеры prompt — например, `<lora:...>`, `__wildcards__`, `[[arrays]]` и веса вида `(word:1.2)` — переводя неанглийский текст. Если модель не удаётся скачать или перевод завершается ошибкой, обработчик записывает сообщение в лог и использует исходный текст для соответствующего prompt.
 
 ### `From`
 
 **По умолчанию:** `auto`.
 
-Выберите язык, на котором написан исходный prompt. Значение `auto` просит Google Translate определить язык автоматически. Также можно выбрать конкретный язык из доступного списка. Список заполняется при запуске интерфейса кодами языков, поддерживаемых текущей версией `GoogleTranslator`
-
-Если язык исходного текста известен, выбор конкретного языка может помочь при коротких или смешанных фразах. Если сомневаетесь, оставьте `auto`.
+Выберите исходный язык для **онлайн-перевода**. Значение `auto` поручает его определение Google Translate. Список заполняется кодами языков, доступными установленной версии `GoogleTranslator`. Ручной выбор может помочь для коротких фраз или текста с неоднозначным языком. На локальный офлайн-перевод эта настройка не влияет.
 
 ### `To`
 
 **По умолчанию:** `en`.
 
-Выберите язык результата из того же списка поддерживаемых языков. Изначальная настройка направлена на английский, который часто используют в текстовых описаниях для генерации. Смените её, если нужно перевести на другой язык.
+Выберите целевой язык для **онлайн-перевода**. По умолчанию выполняется перевод на английский. На локальный офлайн-перевод эта настройка не влияет: он переводит на английский.
 
 ### Кнопка `🔃`
 
-Меняет местами выбранные исходный и целевой языки, если `From` задан явно и языки различаются. Если `From` установлен в `auto` или языки совпадают, кнопка возвращает пару по умолчанию: `From = auto`, `To = en`.
+Меняет местами исходный и целевой языки онлайн-перевода, если **From** задан явно и отличается от **To**. Если **From** равен `auto` или выбранные языки совпадают, кнопка возвращает `From = auto` и `To = en`. На офлайн-перевод не влияет.
+
+### `Use offline model (local MarianMT)`
+
+**По умолчанию:** выключено.
+
+Включите этот флажок, чтобы использовать локальный переводчик вместо Google Translate. Интерфейс заменяет видимую кнопку: **Translate (online)** переключается на **Translate (offline)**. При включённом **Enabled** этот же выбор задаёт переводчик для генерации. При первом использовании нужная модель скачивается; затем хранится и запускается локально.
 
 ### `See translated prompts after click Generate`
 
 **По умолчанию:** выключено.
 
-Показывает два поля предпросмотра: `Prompt translate` и `Negative Translate`. Если флажок включён, после завершения обычной кнопки **Generate** расширение ещё раз переводит текст из основных полей и показывает результат в этих полях. Предпросмотр только отображает перевод: сам по себе он не заменяет введённый prompt.
+Показывает поля предпросмотра **Prompt translate** и **Negative Translate**. После завершения стандартного **Generate** Extend помещает туда перевод, записанный в задании при включённом автопереводе. Если автоперевод был выключен, callback выводит исходный prompt; самостоятельно он его не переводит.
 
-Этот предпросмотр привязан к обычной кнопке **Generate**. Он не подключён к отдельным кнопкам запуска Prompt Batch или Image Batch. Сам автоматический перевод при этом может работать и в пакетных заданиях, если включён **`Enabled`**.
+Послепусковой предпросмотр привязан к обычной кнопке **Generate**. Отдельные кнопки запуска **Prompt Batch** и **Image Batch** этот callback не вызывают. Ручной онлайн- и офлайн-перевод тоже записывают результат в поля предпросмотра; если область скрыта, включите этот флажок, чтобы увидеть результат.
 
-## Ручной перевод до генерации
+## Автоматический перевод при генерации
 
-1. Оставьте **`Enabled`** выключенным, если не хотите, чтобы текст повторно переводился в процессе генерации.
-2. Выберите язык в **`From`** или оставьте `auto`.
-3. Выберите целевой язык в **`To`**.
-4. Заполните положительный и, если нужно, отрицательный prompt.
-5. Нажмите **`Translate`**.
-6. Просмотрите переведённый текст в основных полях. При необходимости отредактируйте его и нажмите **Generate**.
+1. Откройте вкладку **Prompt Translate**.
+2. Включите **Enabled**.
+3. Выберите онлайн- или офлайн-перевод.
+4. Для онлайн-перевода задайте **From** и **To**. Для офлайн-перевода выбирать язык не нужно.
+5. Введите prompt и, если требуется, negative prompt в обычные поля.
+6. Запустите генерацию.
 
-Этот способ удобен, когда нужно проверить перевод до отправки текста в генератор. Обратите внимание: ручной перевод перезаписывает содержимое основных полей prompt, поэтому исходный текст не останется в них автоматически.
+Перевод выполняется, когда задание проходит обработку prompt. Это относится к обычной генерации и текстовым заданиям из **Prompt Batch**: каждый элемент очереди проходит через worker генерации. Записи **Image Batch** также используют эту настройку, если выбранное действие обрабатывает текстовый prompt. 
 
-## В каких режимах работает перевод
+## Ручной перевод
 
-### Обычная генерация
+### Онлайн: перевести и заменить основные поля prompt
 
-При включённом **`Enabled`** положительный и отрицательный prompt переводятся в обработчике каждого задания перед дальнейшей подготовкой к генерации. При ручном нажатии **`Translate`** текст меняется сразу, даже если **`Enabled`** выключен.
+1. Оставьте **Use offline model (local MarianMT)** выключенным.
+2. Выберите **From** и **To**.
+3. Введите положительный и, если нужно, отрицательный prompt.
+4. Нажмите **Translate (online)**.
+5. Проверьте перевод в основных полях, при необходимости отредактируйте его и запускайте генерацию.
 
-### Prompt Batch
+### Офлайн: посмотреть перевод
 
-Prompt Batch запускает несколько текстовых заданий по очереди. Для каждого задания, проходящего обычную обработку prompt, включённый **`Enabled`** применяет перевод с выбранными `From` и `To`. Если используется предпросмотр, учтите, что его обновляет только цепочка обычной кнопки **Generate**, а не кнопка запуска Prompt Batch.
+1. Включите **Use offline model (local MarianMT)**.
+2. Включите **See translated prompts after click Generate**, чтобы показать поля предпросмотра.
+3. Введите положительный и, если нужно, отрицательный prompt.
+4. Нажмите **Translate (offline)**.
+5. Прочитайте английский перевод в полях предпросмотра. Исходные поля prompt останутся без изменений.
 
-## Что получается в результате
+Офлайн-кнопка только показывает перевод. Она не переносит его обратно в основные поля prompt. Чтобы при генерации использовать локальный перевод, включите **Enabled** и запустите обычный процесс генерации. 
 
-Prompt Translate не создаёт отдельный файл перевода. При ручном переводе результат помещается в основные поля prompt, а также в поля предпросмотра. При автоматическом переводе текст используется внутри задания; изображение сохраняется обычным способом Fooocus Extend.
+## Результаты и устранение проблем
 
-В коде явно используется `GoogleTranslator`, а не локальная модель перевода. Значит, перевод зависит от доступности внешнего сервиса Google Translate через `deep-translator` и сетевого соединения. Не отправляйте через этот режим конфиденциальные тексты, если не хотите передавать их внешнему переводчику. 
+Prompt Translate сам по себе не создаёт файлов. Результаты генерации сохраняются обычным механизмом Fooocus Extend. Ручной онлайн-перевод заполняет предпросмотр. Ручной офлайн-перевод заполняет только предпросмотр.
 
-## Если перевод не сработал
+- **Автоперевод не сработал.** Проверьте, включён ли **Enabled**. Выбор языков или включение офлайн-модели сами по себе не активируют автоматический перевод.
+- **Офлайн-результат не виден.** Включите **See translated prompts after click Generate**, чтобы показать область предпросмотра.
+- **При первом использовании локальный переводчик ничего не перевёл.** При первом запуске он загружает языковую модель. Проверьте, что компьютер может подключиться к хосту модели для первой загрузки; затем используется локальная копия. Если перевод завершился ошибкой, код возвращает исходный текст.
+- **Онлайн-перевод завершается ошибкой.** Функция вызывает `GoogleTranslator` напрямую и не перехватывает исключения. Проверьте подключение к сети и попробуйте снова; для короткого неоднозначного текста укажите язык **From** вручную.
 
-**После Generate prompt остался на исходном языке.** Проверьте, включён ли **`Enabled`**. Выбор `From` и `To` сам по себе автоматический перевод не включает.
-
-**Кнопка `Translate` заменила мои слова, а исходник нужен обратно.** Ручная кнопка записывает перевод непосредственно в основные поля. Верните исходный текст вручную либо вставьте его заново из сохранённой копии. Для проверки без замены исходника включайте **`See translated prompts after click Generate`** и используйте обычную кнопку Generate.
-
-**Перевод не появляется или генерация завершается ошибкой.** Реализация вызывает переводчик напрямую и не содержит собственного перехвата ошибок. Проверьте доступ к интернету и доступность Google Translate; для краткого текста с неоднозначным языком попробуйте выбрать `From` вручную, а в качестве целевого — `en`.
