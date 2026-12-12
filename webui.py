@@ -935,8 +935,8 @@ with shared.gradio_root:
                                 translate_enabled = gr.Checkbox(label='Enabled', value=False, elem_id='translate_enabled_el')
                                 tutorial("module_translate.md")
                             with gr.Row():
-                                gtrans = gr.Button(value="Translate")        
-                                gtrans_offline = gr.Button(value="Translate (offline)")
+                                gtrans = gr.Button(value="Translate", visible=True)        
+                                gtrans_offline = gr.Button(value="Translate (offline)", visible=False)
 
                                 srcTrans = gr.Dropdown(['auto']+langs_sup, value='auto', label='From', interactive=True)
                                 toTrans = gr.Dropdown(langs_sup, value='en', label='To', interactive=True)
@@ -948,6 +948,12 @@ with shared.gradio_root:
                                 translate_offline = gr.Checkbox(
                                     label='Use offline model (local MarianMT). When off and "Enabled" is checked, the online Google translator is used',
                                     value=False, elem_id='translate_offline_el')
+                             translate_offline.change(lambda x: (gr.update(visible=not x), gr.update(visible=x)),
+                                    inputs=translate_offline,
+                                    outputs=[gtrans, gtrans_offline],
+                                    queue=False,
+                                    show_progress=False
+                                    )    
                             gr.HTML('<small>Offline translator downloads a Helsinki-NLP OPUS-MT model (300-500 MB) once into <code>models/translator/</code> and works without internet afterwards. It translates only non-English parts, keeping <code>&lt;lora:&gt;</code>, <code>__wildcards__</code> and weights intact. The online Google translator requires internet and translates the whole text.</small>')
                             
                             with gr.Box(visible=False) as viewstrans:
