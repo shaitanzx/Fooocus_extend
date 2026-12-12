@@ -66,13 +66,47 @@ def run(command, desc=None, errdesc=None, custom_env=None, live: bool = default_
     return (result.stdout or "")
 
 
+def _is_windows_file_lock_error(errdesc):
+    """True when a pip install failed because Windows has a .pyd/.dll/.so file locked.
+
+    This happens when the running process has already imported the package being
+    upgraded (e.g. cffi, pulled in by pygit2/httpx/cryptography): the compiled
+    extension stays loaded in memory, so pip cannot delete the old copy and the
+    uninstall step fails. On Windows a locked DLL can be renamed but not deleted,
+    so the cleanest automatic workaround is to retry without uninstalling."""
+    if os.name != 'nt':
+        return False
+    needles = (
+        'WinError 5', 'WinError 32', 'PermissionError', 'Permission denied',
+        '[Errno 13]', 'is being used by another process',
+        'Access is denied',
+    )
+    return any(n in errdesc for n in needles)
+
+
 def run_pip(command, desc=None, live=default_command_live):
+    index_url_line = f' --index-url {index_url}' if index_url != '' else ''
     try:
-        index_url_line = f' --index-url {index_url}' if index_url != '' else ''
         return run(f'"{python}" -m pip {command} --prefer-binary{index_url_line}', desc=f"Installing {desc}",
                    errdesc=f"Couldn't install {desc}", live=live)
     except Exception as e:
+        msg = str(e)
         print(e)
+        # On Windows, upgrading a package whose compiled extension (.pyd/.dll) is
+        # already loaded by this process fails with WinError 5 because pip cannot
+        # delete the old file. Retry with --ignore-installed --no-deps: pip unpacks
+        # the new wheel straight on top of the old one, overwriting same-named files
+        # without an uninstall step, so the file lock is bypassed. --no-deps avoids
+        # pointlessly reinstalling dependencies that are already satisfied.
+        if _is_windows_file_lock_error(msg):
+            print(f'Retrying {desc} with --ignore-installed (a file was locked by the running process) ...')
+            try:
+                return run(f'"{python}" -m pip {command} --prefer-binary --ignore-installed --no-deps'
+                           f'{index_url_line}',
+                           desc=f"Installing {desc} (ignore-installed retry)",
+                           errdesc=f"Couldn't install {desc}", live=live)
+            except Exception as e2:
+                print(e2)
         print(f'CMD Failed {desc}: {command}')
         return None
 
