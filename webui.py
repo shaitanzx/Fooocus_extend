@@ -943,13 +943,13 @@ with shared.gradio_root:
                                 change_src_to = gr.Button(value="🔃")
                             with gr.Row():
                                 translate_offline = gr.Checkbox(
-                                    label='Use offline model (local MarianMT).',
+                                    label='Use offline model (local MarianMT)',
                                     value=False, elem_id='translate_offline_el')
                                 #with gr.Row():
                                 adv_trans = gr.Checkbox(label='See translated prompts after click Generate', value=False)          
                             
                             translate_offline.change(lambda x: (gr.update(visible=not x), gr.update(visible=x)),inputs=translate_offline,outputs=[gtrans, gtrans_offline],queue=False,show_progress=False)
-                            gr.HTML('<small>Offline translator downloads a Helsinki-NLP OPUS-MT model (300-500 MB) once into <code>models/translator/</code> and works without internet afterwards. It translates only non-English parts, keeping <code>&lt;lora:&gt;</code>, <code>__wildcards__</code> and weights intact. The online Google translator requires internet and translates the whole text.</small>')
+                            gr.HTML('<small>Offline translator downloads a Helsinki-NLP OPUS-MT model (300-500 MB)  works without internet afterwards. It translates only non-English parts, keeping <code>&lt;lora:&gt;</code>, <code>__wildcards__</code> and weights intact. The online Google translator requires internet and translates the whole text.</small>')
                             
                             with gr.Box(visible=False) as viewstrans:
                                 gr.Markdown('Tranlsated prompt & negative prompt')
@@ -958,7 +958,7 @@ with shared.gradio_root:
 
                                 with gr.Row():            
                                     p_n_tr = gr.Textbox(label='Negative Translate', show_label=False, value='', lines=2, placeholder='Translated negative text prompt')             
-                            gr.HTML('* \"Prompt Translate\" is powered by AlekPet. <a href="https://github.com/AlekPet/Fooocus_Extensions_AlekPet" target="_blank">\U0001F4D4 Document</a>')
+                            gr.HTML('* \"Prompt Translate\" is powered by AlekPet <a href="https://github.com/AlekPet/Fooocus_Extensions_AlekPet" target="_blank">\U0001F4D4 Document</a> and Rogala. <a href="https://github.com/Rogala/fooocus-nogradio" target="_blank">\U0001F4D4 Document</a>')
                         with gr.TabItem(label='Photomaker') as photomaker_tab:
                             enable_pm,files,style_strength_ratio,enable_doodle,sketch_image,adapter_conditioning_scale,adapter_conditioning_factor = photomaker.gui()
                         with gr.TabItem(label='InstantID') as instantid_tab:
