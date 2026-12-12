@@ -215,6 +215,8 @@ path_instantid = get_dir_or_set_default('path_instantid','../extentions/instanti
 path_face_enhancer = get_dir_or_set_default('path_face_enhancer','../models/face_enhancer/')
 path_caption = get_dir_or_set_default('path_caption','../models/caption/')
 path_cleaner = get_dir_or_set_default('path_cleaner','../extentions/cleaner/',make_directory=True)
+path_translator = get_dir_or_set_default('path_translator','../models/translator/', make_directory=True)
+
 path_outputs = get_path_output()
 
 

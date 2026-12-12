@@ -292,6 +292,7 @@ class AsyncTask:
         self.translate_enabled = args.pop()
         self.srcTrans = args.pop()
         self.toTrans = args.pop()
+        self.translate_offline = args.pop()
         self.original_prompt = args.pop()
         self.original_negative = args.pop()
         self.name_prefix = args.pop().strip().replace(" ", "_")
@@ -1407,7 +1408,16 @@ def worker():
                        use_synthetic_refiner, current_progress, advance_progress=False):
         
         if async_task.translate_enabled:
-            prompt, negative_prompt = translate(prompt, prompt_neg=negative_prompt, srcTrans=async_task.srcTrans, toTrans=async_task.toTrans)
+            if async_task.translate_offline:
+                # Offline MarianMT translation (modules/translator.py): translates only non-English
+                # parts, keeps <lora:>, __wildcards__ and (word:1.2) weights intact. Models are
+                # downloaded once into models/translator/ and work without internet afterwards.
+                from modules import translator
+                progressbar(async_task, current_progress, 'Translating prompts ...')
+                prompt, negative_prompt = translator.translate_prompt_pair(prompt, negative_prompt)
+            else:
+                # Online Google translator (extentions/module_translate.py).
+                prompt, negative_prompt = translate(prompt, prompt_neg=negative_prompt, srcTrans=async_task.srcTrans, toTrans=async_task.toTrans)
             async_task.negative_prompt = negative_prompt
         
         prompts = remove_empty_str([safe_str(p) for p in prompt.splitlines()], default='')

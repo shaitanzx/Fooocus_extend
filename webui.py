@@ -936,6 +936,7 @@ with shared.gradio_root:
                                 tutorial("module_translate.md")
                             with gr.Row():
                                 gtrans = gr.Button(value="Translate")        
+                                gtrans_offline = gr.Button(value="Translate (offline)")
 
                                 srcTrans = gr.Dropdown(['auto']+langs_sup, value='auto', label='From', interactive=True)
                                 toTrans = gr.Dropdown(langs_sup, value='en', label='To', interactive=True)
@@ -943,6 +944,11 @@ with shared.gradio_root:
                             
                             with gr.Row():
                                 adv_trans = gr.Checkbox(label='See translated prompts after click Generate', value=False)          
+                            with gr.Row():
+                                translate_offline = gr.Checkbox(
+                                    label='Use offline model (local MarianMT). When off and "Enabled" is checked, the online Google translator is used',
+                                    value=False, elem_id='translate_offline_el')
+                            gr.HTML('<small>Offline translator downloads a Helsinki-NLP OPUS-MT model (300-500 MB) once into <code>models/translator/</code> and works without internet afterwards. It translates only non-English parts, keeping <code>&lt;lora:&gt;</code>, <code>__wildcards__</code> and weights intact. The online Google translator requires internet and translates the whole text.</small>')
                             
                             with gr.Box(visible=False) as viewstrans:
                                 gr.Markdown('Tranlsated prompt & negative prompt')
@@ -2043,7 +2049,12 @@ with shared.gradio_root:
         
         gtrans.click(translate, inputs=[prompt, negative_prompt, srcTrans, toTrans], outputs=[prompt, negative_prompt])
         gtrans.click(translate, inputs=[prompt, negative_prompt, srcTrans, toTrans], outputs=[p_tr, p_n_tr])
-        
+        def translate_offline_preview(prompt_text, negative_text):
+            from modules import translator
+            return translator.translate_prompt_pair(prompt_text, negative_text)
+
+        gtrans_offline.click(translate_offline_preview, inputs=[prompt, negative_prompt], outputs=[p_tr, p_n_tr])
+
         change_src_to.click(change_lang, inputs=[srcTrans,toTrans], outputs=[toTrans,srcTrans])
         adv_trans.change(show_viewtrans, inputs=adv_trans, outputs=[viewstrans])
 
@@ -2144,7 +2155,7 @@ with shared.gradio_root:
             .then(style_sorter.sort_styles, inputs=style_selections, outputs=style_selections, queue=False, show_progress=False)
         
         #!ctrls += [x_type, x_values, x_values_dropdown, y_type, y_values, y_values_dropdown, z_type, z_values, z_values_dropdown, draw_legend, include_lone_images, include_sub_grids, no_fixed_seeds, vary_seeds_x, vary_seeds_y, vary_seeds_z, margin_size, csv_mode,grid_theme,always_random]
-        ctrls += [translate_enabled, srcTrans, toTrans, prompt, negative_prompt]
+        ctrls += [translate_enabled, srcTrans, toTrans, translate_offline, prompt, negative_prompt]
         ctrls += [name_prefix]
         ctrls += [face_en_enabled,face_model,upscale_model,face_detection_only_center,face_detection_threshold,face_temp,face_detection,upscale_scale,image_generetor_face,enable_swap,source_index,target_index]
         ctrls += [enable_instant,face_file,pose_file_id,identitynet_strength_ratio,adapter_strength_ratio,start_instant,end_instant,canny_instant,canny_stop,canny_weight,cpds_instant,cdps_stop,cpds_weight]
