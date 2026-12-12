@@ -948,7 +948,7 @@ with shared.gradio_root:
                                 translate_offline = gr.Checkbox(
                                     label='Use offline model (local MarianMT). When off and "Enabled" is checked, the online Google translator is used',
                                     value=False, elem_id='translate_offline_el')
-                             translate_offline.change(lambda x: (gr.update(visible=not x), gr.update(visible=x)),inputs=translate_offline,outputs=[gtrans, gtrans_offline],queue=False,show_progress=False)    
+                             translate_offline.change(lambda x: (gr.update(visible=not x), gr.update(visible=x)),inputs=translate_offline,outputs=[gtrans, gtrans_offline],queue=False,show_progress=False)
                             gr.HTML('<small>Offline translator downloads a Helsinki-NLP OPUS-MT model (300-500 MB) once into <code>models/translator/</code> and works without internet afterwards. It translates only non-English parts, keeping <code>&lt;lora:&gt;</code>, <code>__wildcards__</code> and weights intact. The online Google translator requires internet and translates the whole text.</small>')
                             
                             with gr.Box(visible=False) as viewstrans:
