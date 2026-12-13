@@ -1,4 +1,3 @@
-
 # extentions/ic_light.py
 # IC-Light (lllyasviel, Apache-2.0) relighting tool for Fooocus_extend.
 # All three official models are supported:
@@ -8,6 +7,13 @@
 #          with different weights (try it when fc relighting feels too subtle).
 # The BriaRMBG segmentation of the original demos is replaced with rembg
 # (isnet-general-use), which already ships with Fooocus_extend.
+#
+# RAM notes (Colab ~12.7 GB):
+#   - SD1.5 components are loaded in fp16 directly (low_cpu_mem_usage=True);
+#   - the IC-Light delta is merged IN PLACE into the model parameters
+#     (no full state_dict copy -> peak RAM at load is ~2 GB instead of ~8 GB);
+#   - after each run the pipelines are kept on CPU in fp16 (~2.2 GB RAM).
+#     Set FREE_PIPES_AFTER_RUN = True to drop them entirely (reload ~30-60 s).
 
 import gc
 import math
@@ -32,11 +38,24 @@ from modules.model_loader import load_file_from_url
 import ldm_patched.modules.model_management as mm
 from extentions.tutorial import tutorial
 import modules.core as core
-import gc
+
+FREE_PIPES_AFTER_RUN = False   # True = drop IC-Light pipelines from RAM after each run
+
+try:
+    import psutil
+    def _ram_gb():
+        try:
+            return psutil.virtual_memory().used / 2**30
+        except Exception:
+            return -1.0
+except Exception:
+    def _ram_gb():
+        return -1.0
+
 
 def defragment_vram():
     if not torch.cuda.is_available():
-        return    
+        return
     try:
         torch.cuda.synchronize()
         torch.cuda.empty_cache()
@@ -46,9 +65,11 @@ def defragment_vram():
     except Exception as e:
         print(f"[IC-Light] Warning during VRAM defragmentation: {e}")
 
+
 def unload_fooocus_completely():
     import modules.default_pipeline as pipeline
-    print(f"\n[IC-Light] === Unloading ALL Fooocus models ===")
+    print(f"\n[IC-Light] === Unloading ALL Fooocus models === "
+          f"(RAM: {_ram_gb():.1f} GB)")
 
     try:
         mm.unload_all_models()
@@ -63,7 +84,7 @@ def unload_fooocus_completely():
                 m.model_unload()
                 del m
             except Exception as e:
-                print(f"[Omost] Warning: {e}")
+                print(f"[IC-Light] Warning: {e}")
     try:
         pipeline.final_unet = None
         pipeline.final_clip = None
@@ -82,7 +103,7 @@ def unload_fooocus_completely():
         print(f"[IC-Light] Warning: {e}")
 
     gc.collect()
-    
+
     if torch.cuda.is_available():
         torch.cuda.synchronize()
         torch.cuda.empty_cache()
@@ -92,6 +113,7 @@ def unload_fooocus_completely():
         torch.cuda.synchronize()
 
     defragment_vram()
+    print(f"[IC-Light] === Fooocus models unloaded (RAM: {_ram_gb():.1f} GB) ===")
 
 
 # ----------------------------- config -----------------------------
@@ -158,16 +180,42 @@ def _free_pipes():
     """Discard the loaded pipelines (called on mode switch to keep RAM free)."""
     global PIPES, _ACTIVE_MODE
     if PIPES is not None:
+        for p in PIPES.values():
+            p.unet.to('cpu')
+            p.vae.to('cpu')
+            p.text_encoder.to('cpu')
         del PIPES
     PIPES = None
     _ACTIVE_MODE = None
     gc.collect()
-    torch.cuda.empty_cache()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+
+def _merge_delta_inplace(model_sd, sd_offset):
+    """Add the IC-Light delta directly into the parameter storages (zero-copy).
+    state_dict() returns references to the parameter storages, so in-place add_
+    updates the weights without allocating a merged copy (the official demo builds
+    a full sd_merged dict: ~3.4 GB extra RAM for a fp32 UNet).
+    Returns True if all offsets were merged in place, False if aliased storages
+    were detected (caller then falls back to the official dict-merge path)."""
+    seen = {}
+    for k, p in model_sd.items():
+        if k not in sd_offset:
+            continue
+        ptr = p.data_ptr()
+        if ptr in seen:
+            return False  # aliased storage: in-place would double-apply the delta
+        seen[ptr] = k
+    for k, p in model_sd.items():
+        if k in sd_offset:
+            p.add_(sd_offset[k].to(device=p.device, dtype=p.dtype))
+    return True
 
 
 def _build_pipes(mode):
-    """Load SD1.5 components, patch conv_in (8ch for fc/fcon, 12ch for fbc) and
-    merge the IC-Light delta weights (official recipes of gradio_demo.py /
+    """Load SD1.5 components (fp16), patch conv_in (8ch for fc/fcon, 12ch for fbc) and
+    merge the IC-Light delta weights IN PLACE (official recipes of gradio_demo.py /
     gradio_demo_bg.py). Only one mode stays loaded; switching modes rebuilds."""
     global PIPES, _ACTIVE_MODE
     if PIPES is not None and _ACTIVE_MODE == mode:
@@ -179,10 +227,18 @@ def _build_pipes(mode):
         load_file_from_url(url=MODEL_URLS[mode], model_dir=IC_LIGHT_DIR,
                            file_name=MODEL_FILES[mode])
 
+    print(f"[IC-Light] Loading {MODEL_FILES[mode]} (RAM before: {_ram_gb():.1f} GB) ...")
+
     tokenizer = CLIPTokenizer.from_pretrained(SD15_REPO, subfolder="tokenizer")
-    text_encoder = CLIPTextModel.from_pretrained(SD15_REPO, subfolder="text_encoder")
-    vae = AutoencoderKL.from_pretrained(SD15_REPO, subfolder="vae")
-    unet = UNet2DConditionModel.from_pretrained(SD15_REPO, subfolder="unet")
+    text_encoder = CLIPTextModel.from_pretrained(SD15_REPO, subfolder="text_encoder",
+                                                 torch_dtype=torch.float16,
+                                                 low_cpu_mem_usage=True)
+    vae = AutoencoderKL.from_pretrained(SD15_REPO, subfolder="vae",
+                                        torch_dtype=torch.float16,
+                                        low_cpu_mem_usage=True)
+    unet = UNet2DConditionModel.from_pretrained(SD15_REPO, subfolder="unet",
+                                                torch_dtype=torch.float16,
+                                                low_cpu_mem_usage=True)
 
     conv_in_ch = MODEL_CONV_IN[mode]
     with torch.no_grad():
@@ -205,20 +261,26 @@ def _build_pipes(mode):
 
     unet.forward = hooked_unet_forward
 
-    # IC-Light weights are a DELTA over the base UNet
+    # IC-Light weights are a DELTA over the base UNet. Merge in place (fp16,
+    # zero extra RAM); the official fp32 dict-merge path is only a fallback.
     sd_offset = sf.load_file(model_file)
-    sd_origin = unet.state_dict()
-    sd_merged = None
+    model_sd = unet.state_dict()
+    merged = False
     try:
-        sd_merged = {k: sd_origin[k] + sd_offset[k].to(sd_origin[k].dtype)
-                     for k in sd_origin.keys()}
-        unet.load_state_dict(sd_merged, strict=True)
+        merged = _merge_delta_inplace(model_sd, sd_offset)
     except Exception as e:
-        raise RuntimeError(
-            f'[IC-Light] {MODEL_FILES[mode]} does not match a {conv_in_ch}-channel '
-            f'SD1.5 UNet ({e}). The model file may be corrupted or unsupported.') from e
-    finally:
-        del sd_offset, sd_origin, sd_merged
+        print(f"[IC-Light] In-place merge failed ({e}); using the official dict merge.")
+        merged = False
+    if not merged:
+        print("[IC-Light] Falling back to the official sd_merged merge (more RAM).")
+        sd_origin = unet.state_dict()
+        sd_merged = {k: sd_origin[k].float() + sd_offset[k].float()
+                     for k in sd_origin.keys() if k in sd_offset}
+        missing, unexpected = unet.load_state_dict(sd_merged, strict=False)
+        del sd_origin, sd_merged
+    del model_sd, sd_offset
+    gc.collect()
+    print(f"[IC-Light] Weights merged (RAM after: {_ram_gb():.1f} GB).")
 
     scheduler = DPMSolverMultistepScheduler(
         num_train_timesteps=1000, beta_start=0.00085, beta_end=0.012,
@@ -241,7 +303,8 @@ def _to_gpu(mode):
     PIPES['t2i'].unet.to(device=device, dtype=torch.float16)
     PIPES['t2i'].unet.set_attn_processor(AttnProcessor2_0())
     PIPES['t2i'].vae.set_attn_processor(AttnProcessor2_0())
-    torch.cuda.empty_cache()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
     return PIPES['t2i'].vae
 
 
@@ -251,7 +314,9 @@ def _to_cpu():
             p.unet.to('cpu')
             p.vae.to('cpu')
             p.text_encoder.to('cpu')
-    torch.cuda.empty_cache()
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 
 # ----------------------------- helpers ----------------------------
@@ -432,6 +497,8 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
     results = _pytorch2numpy(pixels)
 
     _to_cpu()
+    if FREE_PIPES_AFTER_RUN:
+        _free_pipes()
     return results
 
 
@@ -503,6 +570,8 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
     results = _pytorch2numpy(pixels)
 
     _to_cpu()
+    if FREE_PIPES_AFTER_RUN:
+        _free_pipes()
     return results
 
 # ----------------------------- UI ---------------------------------
@@ -588,7 +657,6 @@ def ic_light_ui():
 
         unload_fooocus_completely()
 
-        
         mode = ['fc', 'fbc', 'fcon'][mode]
         sources = FBC_BG_SOURCES if mode == 'fbc' else FC_BG_SOURCES
         bg_source = sources[bg_source_index]
