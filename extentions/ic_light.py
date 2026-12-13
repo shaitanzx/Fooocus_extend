@@ -44,17 +44,17 @@ def defragment_vram():
         torch.cuda.reset_peak_memory_stats()
         torch.cuda.synchronize()
     except Exception as e:
-        print(f"[Omost] Warning during VRAM defragmentation: {e}")
+        print(f"[IC-Light] Warning during VRAM defragmentation: {e}")
 
 def unload_fooocus_completely():
     import modules.default_pipeline as pipeline
-    print(f"\n[Omost] === Unloading ALL Fooocus models ===")
+    print(f"\n[IC-Light] === Unloading ALL Fooocus models ===")
 
     try:
         mm.unload_all_models()
-        print(f"[Omost] ✓ Models properly unloaded from GPU")
+        print(f"[IC-Light] ✓ Models properly unloaded from GPU")
     except Exception as e:
-        print(f"[Omost] Warning during unload_all_models: {e}")
+        print(f"[IC-Light] Warning during unload_all_models: {e}")
 
     if len(mm.current_loaded_models) > 0:
         for i in range(len(mm.current_loaded_models) - 1, -1, -1):
@@ -73,13 +73,13 @@ def unload_fooocus_completely():
         pipeline.final_expansion = None
         pipeline.loaded_ControlNets = {}
     except Exception as e:
-        print(f"[Omost] Warning: {e}")
+        print(f"[IC-Light] Warning: {e}")
 
     try:
         pipeline.model_base = core.StableDiffusionModel()
         pipeline.model_refiner = core.StableDiffusionModel()
     except Exception as e:
-        print(f"[Omost] Warning: {e}")
+        print(f"[IC-Light] Warning: {e}")
 
     gc.collect()
     
