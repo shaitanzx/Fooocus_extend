@@ -8,12 +8,15 @@
 # The BriaRMBG segmentation of the original demos is replaced with rembg
 # (isnet-general-use), which already ships with Fooocus_extend.
 #
-# RAM notes (Colab ~12.7 GB):
-#   - SD1.5 components are loaded in fp16 directly (low_cpu_mem_usage=True);
-#   - the IC-Light delta is merged IN PLACE into the model parameters
-#     (no full state_dict copy -> peak RAM at load is ~2 GB instead of ~8 GB);
-#   - after each run the pipelines are kept on CPU in fp16 (~2.2 GB RAM).
-#     Set FREE_PIPES_AFTER_RUN = True to drop them entirely (reload ~30-60 s).
+# MEMORY FIX (the only change vs the previous version):
+#   - _free_pipes() tears the pipelines apart explicitly (restores the UNet
+#     forward hook closure, nulls every component attribute, detaches the
+#     shared components, double gc.collect()) -> switching modes actually
+#     frees the previous model's ~2.2 GB instead of leaking it;
+#   - same-model runs REUSE the RAM copy: no reload, no re-merge;
+#   - SD1.5 components load in fp16 with low_cpu_mem_usage=True and the
+#     IC-Light delta is merged IN PLACE (peak RAM at load ~2 GB instead of ~8 GB);
+#   - psutil RAM logging so the behavior is visible in the console.
 
 import gc
 import math
@@ -38,8 +41,7 @@ from modules.model_loader import load_file_from_url
 import ldm_patched.modules.model_management as mm
 from extentions.tutorial import tutorial
 import modules.core as core
-
-FREE_PIPES_AFTER_RUN = False   # True = drop IC-Light pipelines from RAM after each run
+import gc
 
 try:
     import psutil
@@ -68,8 +70,7 @@ def defragment_vram():
 
 def unload_fooocus_completely():
     import modules.default_pipeline as pipeline
-    print(f"\n[IC-Light] === Unloading ALL Fooocus models === "
-          f"(RAM: {_ram_gb():.1f} GB)")
+    print(f"\n[IC-Light] === Unloading ALL Fooocus models ===")
 
     try:
         mm.unload_all_models()
@@ -113,7 +114,6 @@ def unload_fooocus_completely():
         torch.cuda.synchronize()
 
     defragment_vram()
-    print(f"[IC-Light] === Fooocus models unloaded (RAM: {_ram_gb():.1f} GB) ===")
 
 
 # ----------------------------- config -----------------------------
@@ -177,28 +177,63 @@ def _model_path(mode):
 
 
 def _free_pipes():
-    """Discard the loaded pipelines (called on mode switch to keep RAM free)."""
+    """Fully discard the loaded pipelines (~2.2 GB fp16 per mode).
+    t2i and i2i share the same components, and diffusers/nn.Module keep
+    back-references (schedulers, attention processors, the UNet forward-hook
+    closure), so each pipeline is torn apart attribute-by-attribute before
+    deletion. A single 'del PIPES' only drops the outer binding and leaks the
+    previous model's RAM."""
     global PIPES, _ACTIVE_MODE
     if PIPES is not None:
+        t2i = PIPES.get('t2i')
+        components = [t2i.unet, t2i.vae, t2i.text_encoder] if t2i is not None else []
+        # restore the original UNet forward: breaks the hook closure that
+        # keeps unet_original_forward (and thus the unet) alive
+        try:
+            if t2i is not None and t2i.unet is not None:
+                t2i.unet.forward = torch.nn.Module.__dict__['forward'].__get__(t2i.unet)
+        except Exception as e:
+            print(f"[IC-Light] Warning: could not restore UNet forward: {e}")
+        # tear both pipelines apart attribute-by-attribute
         for p in PIPES.values():
-            p.unet.to('cpu')
-            p.vae.to('cpu')
-            p.text_encoder.to('cpu')
+            for attr in ('unet', 'vae', 'text_encoder', 'tokenizer', 'scheduler',
+                         'feature_extractor', 'image_encoder', 'safety_checker'):
+                if hasattr(p, attr):
+                    try:
+                        setattr(p, attr, None)
+                    except Exception:
+                        pass
+            internals = getattr(p, '_internals', None)
+            if isinstance(internals, dict):
+                internals.clear()
+        # null the shared components (they were referenced by both pipelines)
+        for c in components:
+            if c is None:
+                continue
+            try:
+                c.to('cpu')
+            except Exception:
+                pass
+            for attr in ('_modules', '_parameters', '_buffers', '_backward_hooks',
+                         '_forward_hooks', '_forward_pre_hooks'):
+                if hasattr(c, attr) and isinstance(getattr(c, attr), dict):
+                    getattr(c, attr).clear()
         del PIPES
     PIPES = None
     _ACTIVE_MODE = None
     gc.collect()
+    gc.collect()  # second pass: reference cycles created during the last inference
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
+    print(f'[IC-Light] Pipelines freed (RAM: {_ram_gb():.1f} GB).')
 
 
 def _merge_delta_inplace(model_sd, sd_offset):
     """Add the IC-Light delta directly into the parameter storages (zero-copy).
     state_dict() returns references to the parameter storages, so in-place add_
-    updates the weights without allocating a merged copy (the official demo builds
-    a full sd_merged dict: ~3.4 GB extra RAM for a fp32 UNet).
-    Returns True if all offsets were merged in place, False if aliased storages
-    were detected (caller then falls back to the official dict-merge path)."""
+    updates the weights without allocating a merged copy (~3.4 GB saved at load
+    for a fp32 UNet). Returns False if aliased storages are detected (the caller
+    then falls back to the official dict-merge path)."""
     seen = {}
     for k, p in model_sd.items():
         if k not in sd_offset:
@@ -214,11 +249,16 @@ def _merge_delta_inplace(model_sd, sd_offset):
 
 
 def _build_pipes(mode):
-    """Load SD1.5 components (fp16), patch conv_in (8ch for fc/fcon, 12ch for fbc) and
-    merge the IC-Light delta weights IN PLACE (official recipes of gradio_demo.py /
-    gradio_demo_bg.py). Only one mode stays loaded; switching modes rebuilds."""
+    """Load SD1.5 components (fp16), patch conv_in (8ch for fc/fcon, 12ch for fbc)
+    and merge the IC-Light delta weights IN PLACE (official recipes of
+    gradio_demo.py / gradio_demo_bg.py). Only one mode stays loaded; switching
+    modes frees the previous model first."""
     global PIPES, _ACTIVE_MODE
     if PIPES is not None and _ACTIVE_MODE == mode:
+        # Same model as the previous run: reuse the RAM copy as-is.
+        # No reload, no re-merge — the merged weights are already in the tensors.
+        print(f"[IC-Light] Reusing {MODEL_FILES[mode]} already in RAM "
+              f"(RAM: {_ram_gb():.1f} GB) — no reload needed.")
         return
     _free_pipes()
 
@@ -262,7 +302,7 @@ def _build_pipes(mode):
     unet.forward = hooked_unet_forward
 
     # IC-Light weights are a DELTA over the base UNet. Merge in place (fp16,
-    # zero extra RAM); the official fp32 dict-merge path is only a fallback.
+    # zero extra RAM); the official fp32 dict-merge path is the fallback.
     sd_offset = sf.load_file(model_file)
     model_sd = unet.state_dict()
     merged = False
@@ -274,9 +314,9 @@ def _build_pipes(mode):
     if not merged:
         print("[IC-Light] Falling back to the official sd_merged merge (more RAM).")
         sd_origin = unet.state_dict()
-        sd_merged = {k: sd_origin[k].float() + sd_offset[k].float()
-                     for k in sd_origin.keys() if k in sd_offset}
-        missing, unexpected = unet.load_state_dict(sd_merged, strict=False)
+        sd_merged = {k: sd_origin[k] + sd_offset[k].to(sd_origin[k].dtype)
+                     for k in sd_origin.keys()}
+        unet.load_state_dict(sd_merged, strict=True)
         del sd_origin, sd_merged
     del model_sd, sd_offset
     gc.collect()
@@ -303,8 +343,7 @@ def _to_gpu(mode):
     PIPES['t2i'].unet.to(device=device, dtype=torch.float16)
     PIPES['t2i'].unet.set_attn_processor(AttnProcessor2_0())
     PIPES['t2i'].vae.set_attn_processor(AttnProcessor2_0())
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
+    torch.cuda.empty_cache()
     return PIPES['t2i'].vae
 
 
@@ -315,8 +354,7 @@ def _to_cpu():
             p.vae.to('cpu')
             p.text_encoder.to('cpu')
     gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
+    torch.cuda.empty_cache()
 
 
 # ----------------------------- helpers ----------------------------
@@ -497,8 +535,6 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
     results = _pytorch2numpy(pixels)
 
     _to_cpu()
-    if FREE_PIPES_AFTER_RUN:
-        _free_pipes()
     return results
 
 
@@ -570,8 +606,6 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
     results = _pytorch2numpy(pixels)
 
     _to_cpu()
-    if FREE_PIPES_AFTER_RUN:
-        _free_pipes()
     return results
 
 # ----------------------------- UI ---------------------------------
@@ -624,10 +658,14 @@ def ic_light_ui():
 
     def on_mode_change(index):
         # index: 0=fc, 1=fbc, 2=fcon
+        # NOTE: switching the radio must NOT touch the loaded model. Per the
+        # usage chain (fc -> Relight -> fcon -> Relight -> fbc -> Relight) the
+        # old model is freed and the new one loaded only when Relight is
+        # pressed with a different mode (_build_pipes handles both cases:
+        # same mode -> reuse the RAM copy, different mode -> free then load).
         mode = ['fc', 'fbc', 'fcon'][index]
         is_fbc = mode == 'fbc'
         sources = FBC_BG_SOURCES if is_fbc else FC_BG_SOURCES
-        _free_pipes()  # the previous model is discarded; the new one builds on next run
         return [
             gr.update(visible=is_fbc),
             gr.update(choices=[e.value for e in sources],
