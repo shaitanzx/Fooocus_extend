@@ -176,6 +176,34 @@ def _model_path(mode):
     return os.path.join(IC_LIGHT_DIR, MODEL_FILES[mode])
 
 
+def _count_live_components():
+    """Diagnostic: how many IC-Light component modules are still alive after
+    freeing. Zeros = Python released everything (a high RAM reading then means
+    allocator retention, cured by malloc_trim). Non-zero = something still
+    holds references and we must hunt them."""
+    counts = {}
+    targets = {UNet2DConditionModel: 'unet',
+               AutoencoderKL: 'vae',
+               CLIPTextModel: 'text_encoder'}
+    for obj in gc.get_objects():
+        cls = type(obj)
+        if cls in targets:
+            name = targets[cls]
+            counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
+def _malloc_trim():
+    """Ask glibc to return free arenas to the OS. Without this the Colab RAM
+    indicator keeps showing memory that Python has already released."""
+    try:
+        import ctypes
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+        return True
+    except Exception:
+        return False
+
+
 def _free_pipes():
     """Fully discard the loaded pipelines (~2.2 GB fp16 per mode).
     t2i and i2i share the same components, and diffusers/nn.Module keep
@@ -184,6 +212,7 @@ def _free_pipes():
     deletion. A single 'del PIPES' only drops the outer binding and leaks the
     previous model's RAM."""
     global PIPES, _ACTIVE_MODE
+    had_pipes = PIPES is not None
     if PIPES is not None:
         t2i = PIPES.get('t2i')
         components = [t2i.unet, t2i.vae, t2i.text_encoder] if t2i is not None else []
@@ -203,9 +232,14 @@ def _free_pipes():
                         setattr(p, attr, None)
                     except Exception:
                         pass
-            internals = getattr(p, '_internals', None)
-            if isinstance(internals, dict):
-                internals.clear()
+            # both diffusers internals: _internals AND _internal_dict may hold
+            # component references depending on the diffusers version
+            for attr in ('_internals', '_internal_dict'):
+                container = getattr(p, attr, None)
+                if isinstance(container, dict):
+                    container.clear()
+                elif isinstance(container, list):
+                    container.clear()
         # null the shared components (they were referenced by both pipelines)
         for c in components:
             if c is None:
@@ -225,7 +259,15 @@ def _free_pipes():
     gc.collect()  # second pass: reference cycles created during the last inference
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
-    print(f'[IC-Light] Pipelines freed (RAM: {_ram_gb():.1f} GB).')
+    if had_pipes:
+        counts = _count_live_components()
+        print(f'[IC-Light] Pipelines freed (RAM: {_ram_gb():.1f} GB, '
+              f'live components: {counts}).')
+        if any(counts.values()):
+            print('[IC-Light] WARNING: some components are still referenced '
+                  'somewhere — send this log line to the developer.')
+        if _malloc_trim():
+            print(f'[IC-Light] malloc_trim done (RAM: {_ram_gb():.1f} GB).')
 
 
 def _merge_delta_inplace(model_sd, sd_offset):
