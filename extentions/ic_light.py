@@ -252,6 +252,8 @@ def _free_pipes():
                          '_forward_hooks', '_forward_pre_hooks'):
                 if hasattr(c, attr) and isinstance(getattr(c, attr), dict):
                     getattr(c, attr).clear()
+        components = None   # release our own references BEFORE counting,
+        t2i = None          # otherwise the diagnostic sees itself
         del PIPES
     PIPES = None
     _ACTIVE_MODE = None
@@ -385,6 +387,18 @@ def _to_gpu(mode):
     PIPES['t2i'].unet.to(device=device, dtype=torch.float16)
     PIPES['t2i'].unet.set_attn_processor(AttnProcessor2_0())
     PIPES['t2i'].vae.set_attn_processor(AttnProcessor2_0())
+    # VRAM note: AttnProcessor2_0 (SDPA) is memory-efficient and does NOT honor
+    # enable_attention_slicing; enable_vae_slicing slices the batch dimension
+    # only, so it is a no-op for single-image runs. The ~13 GB readings on T4
+    # are mostly the CUDA caching allocator's RESERVED pool, not live tensors —
+    # torch.cuda.empty_cache() between passes releases it (see process_*).
+    try:
+        PIPES['t2i'].enable_attention_slicing()
+        PIPES['t2i'].enable_vae_slicing()
+        PIPES['i2i'].enable_attention_slicing()
+        PIPES['i2i'].enable_vae_slicing()
+    except Exception as e:
+        print(f'[IC-Light] Warning: could not enable memory-efficient slicing: {e}')
     torch.cuda.empty_cache()
     return PIPES['t2i'].vae
 
@@ -550,6 +564,11 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
     pixels = vae.decode(latents).sample
     pixels = _pytorch2numpy(pixels)
 
+    # release the lowres pass's reserved VRAM before the highres pass
+    # (speed cost: the highres pass re-allocates its blocks; detail: untouched)
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
     # ---- highres refinement pass (official two-pass scheme) ----
     target_width = int(round(image_width * highres_scale / 64.0) * 64)
     target_height = int(round(image_height * highres_scale / 64.0) * 64)
@@ -619,6 +638,10 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
 
     pixels = vae.decode(latents).sample
     pixels = _pytorch2numpy(pixels)
+
+    # release the lowres pass's reserved VRAM before the highres pass
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
     # ---- highres refinement pass ----
     target_width = int(round(image_width * highres_scale / 64.0) * 64)
