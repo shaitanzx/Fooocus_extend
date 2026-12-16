@@ -572,14 +572,7 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
     conds, unconds = _encode_prompt_pair(
         PIPES['t2i'].tokenizer, PIPES['t2i'].text_encoder, device,
         prompt + ', ' + a_prompt, n_prompt)
-    # CLIP text encoder нужен только для кодирования промпта (один раз за
-    # запуск). На время denoising уводим его в RAM: ~250 МБ VRAM освобождается
-    # для UNet. _to_gpu() вернёт его на GPU при следующем запуске.
-    PIPES['t2i'].text_encoder.to('cpu')
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
-    print(f'[IC-Light] text_encoder -> RAM '
-          f'(VRAM allocated: {torch.cuda.memory_allocated() / 2**30:.2f} GB).')
+
     if input_bg is None:
         latents = PIPES['t2i'](
             prompt_embeds=conds, negative_prompt_embeds=unconds,
@@ -667,15 +660,7 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
     conds, unconds = _encode_prompt_pair(
         PIPES['t2i'].tokenizer, PIPES['t2i'].text_encoder, device,
         prompt + ', ' + a_prompt, n_prompt)
-    # CLIP text encoder нужен только для кодирования промпта (один раз за
-    # запуск). На время denoising уводим его в RAM: ~250 МБ VRAM освобождается
-    # для UNet. _to_gpu() вернёт его на GPU при следующем запуске.
-    PIPES['t2i'].text_encoder.to('cpu')
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
-    print(f'[IC-Light] text_encoder -> RAM '
-          f'(VRAM allocated: {torch.cuda.memory_allocated() / 2**30:.2f} GB).')
-              
+
     latents = PIPES['t2i'](
         prompt_embeds=conds, negative_prompt_embeds=unconds,
         width=image_width, height=image_height,
@@ -814,24 +799,16 @@ def ic_light_ui():
 
         input_fg = _run_rmbg(input_fg)  # IC-Light expects a cut-out foreground
 
-        try:
-            if mode == 'fbc':
-                results = process_fbc(input_fg, input_bg, prompt, int(image_width),
-                                      int(image_height), int(seed), int(steps),
-                                      a_prompt, n_prompt, float(cfg), float(highres_scale),
-                                      float(highres_denoise), bg_source)
-            else:  # fc / fcon
-                results = process_fc(mode, input_fg, prompt, int(image_width), int(image_height),
-                                     int(seed), int(steps), a_prompt, n_prompt, float(cfg),
-                                     float(highres_scale), float(highres_denoise),
-                                     float(lowres_denoise), bg_source)
-        except torch.cuda.OutOfMemoryError:
-            # VRAM OOM: полностью чистим, чтобы следующий запуск начался с нуля
-            _free_pipes()
-            unload_fooocus_completely()
-            gr.Warning('IC-Light: out of VRAM. Reduce Image Width/Height '
-                       'or Highres Scale.')
-            return None
+        if mode == 'fbc':
+            results = process_fbc(input_fg, input_bg, prompt, int(image_width),
+                                  int(image_height), int(seed), int(steps),
+                                  a_prompt, n_prompt, float(cfg), float(highres_scale),
+                                  float(highres_denoise), bg_source)
+        else:  # fc / fcon
+            results = process_fc(mode, input_fg, prompt, int(image_width), int(image_height),
+                                 int(seed), int(steps), a_prompt, n_prompt, float(cfg),
+                                 float(highres_scale), float(highres_denoise),
+                                 float(lowres_denoise), bg_source)
         if results is None:
             return None
         for img in results:
