@@ -572,7 +572,14 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
     conds, unconds = _encode_prompt_pair(
         PIPES['t2i'].tokenizer, PIPES['t2i'].text_encoder, device,
         prompt + ', ' + a_prompt, n_prompt)
-
+    # CLIP text encoder нужен только для кодирования промпта (один раз за
+    # запуск). На время denoising уводим его в RAM: ~250 МБ VRAM освобождается
+    # для UNet. _to_gpu() вернёт его на GPU при следующем запуске.
+    PIPES['t2i'].text_encoder.to('cpu')
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    print(f'[IC-Light] text_encoder -> RAM '
+          f'(VRAM allocated: {torch.cuda.memory_allocated() / 2**30:.2f} GB).')
     if input_bg is None:
         latents = PIPES['t2i'](
             prompt_embeds=conds, negative_prompt_embeds=unconds,
@@ -660,7 +667,15 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
     conds, unconds = _encode_prompt_pair(
         PIPES['t2i'].tokenizer, PIPES['t2i'].text_encoder, device,
         prompt + ', ' + a_prompt, n_prompt)
-
+    # CLIP text encoder нужен только для кодирования промпта (один раз за
+    # запуск). На время denoising уводим его в RAM: ~250 МБ VRAM освобождается
+    # для UNet. _to_gpu() вернёт его на GPU при следующем запуске.
+    PIPES['t2i'].text_encoder.to('cpu')
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    print(f'[IC-Light] text_encoder -> RAM '
+          f'(VRAM allocated: {torch.cuda.memory_allocated() / 2**30:.2f} GB).')
+              
     latents = PIPES['t2i'](
         prompt_embeds=conds, negative_prompt_embeds=unconds,
         width=image_width, height=image_height,
