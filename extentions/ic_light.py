@@ -953,7 +953,7 @@ def ic_light_ui():
         unload_fooocus_completely()
 
         mode = ['fc', 'fbc', 'fcon'][mode]
-        sources = FBC_BG_SOURCES if mode == 'fbc' else FC_BG_SOURCES
+        #sources = FBC_BG_SOURCES if mode == 'fbc' else FC_BG_SOURCES
         bg_source = resolve_bg_source(mode, bg_source_index, input_bg)
 
         yield gr.update(visible=True, value=modules.html.make_progress_html(2, 'Extracting foreground ...')), \
