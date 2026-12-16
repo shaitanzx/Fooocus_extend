@@ -803,7 +803,7 @@ def ic_light_ui():
     with gr.Row():
         with gr.Column(scale=17):
             with gr.Row():
-                prompt = gr.Textbox(label="Lighting prompt",value='warm atmosphere, at home, bedroom',lines=3)
+                prompt = gr.Textbox(label="Lighting prompt",value='warm atmosphere, at home, bedroom')
         with gr.Column(scale=3, min_width=0):
             relight_button = gr.Button(label="Relight",value="Relight",elem_classes='type_row',visible=True)
     with gr.Row():
@@ -815,11 +815,13 @@ def ic_light_ui():
     with gr.Row():
         mode = gr.Radio(choices=list(MODE_LABELS.values()),
                             value=MODE_LABELS['fc'], label='IC-Light model', type='index')
+    with gr.Row():
         bg_source = gr.Radio(choices=[BGSource.NONE.value, BGSource.LEFT.value,
                                           BGSource.RIGHT.value, BGSource.TOP.value,
                                           BGSource.BOTTOM.value],
                                  value=BGSource.NONE.value,
                                  label="Lighting Preference (Initial Latent)", type='index')
+    with gr.Row():
         quick = gr.Dataset(samples=[[x] for x in QUICK_PROMPTS],
                                label='Lighting Quick List', components=[prompt])
 
