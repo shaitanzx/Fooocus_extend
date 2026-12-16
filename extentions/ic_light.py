@@ -798,46 +798,66 @@ def ic_light_ui():
     progress_html = gr.HTML(value=modules.html.make_progress_html(0, 'IC-Light is ready'),
                                     visible=False, elem_id='ic-light-progress-bar',
                                     elem_classes='progress-bar')
+
+
     with gr.Row():
-        relight_button = gr.Button(value="Relight", variant='primary')
+        with gr.Column(scale=17):
+            with gr.Row():
+                prompt = gr.Textbox(label="Lighting prompt",value='warm atmosphere, at home, bedroom',lines=3)
+        with gr.Column(scale=3, min_width=0):
+            relight_button = gr.Button(label="Relight",value="Relight",elem_classes='type_row',visible=True)
     with gr.Row():
         with gr.Column():
-            with gr.Row():
-                input_fg = gr.Image(source='upload', type="numpy", label="Foreground", height=380)
-                input_bg = gr.Image(source='upload', type="numpy", label="Background (fbc)",
+            input_fg = gr.Image(source='upload', type="numpy", label="Foreground", height=380)
+        with gr.Column():
+            input_bg = gr.Image(source='upload', type="numpy", label="Background (fbc)",
                                     height=380, visible=False)
-            mode = gr.Radio(choices=list(MODE_LABELS.values()),
+    with gr.Row():
+        mode = gr.Radio(choices=list(MODE_LABELS.values()),
                             value=MODE_LABELS['fc'], label='IC-Light model', type='index')
-            prompt = gr.Textbox(label="Lighting prompt",
-                                value='warm atmosphere, at home, bedroom')
-            bg_source = gr.Radio(choices=[BGSource.NONE.value, BGSource.LEFT.value,
+        bg_source = gr.Radio(choices=[BGSource.NONE.value, BGSource.LEFT.value,
                                           BGSource.RIGHT.value, BGSource.TOP.value,
                                           BGSource.BOTTOM.value],
                                  value=BGSource.NONE.value,
                                  label="Lighting Preference (Initial Latent)", type='index')
-            quick = gr.Dataset(samples=[[x] for x in QUICK_PROMPTS],
+        quick = gr.Dataset(samples=[[x] for x in QUICK_PROMPTS],
                                label='Lighting Quick List', components=[prompt])
 
 
-            with gr.Accordion("Advanced options", open=False):
-                with gr.Row():
-                    image_width = gr.Slider(label="Image Width", minimum=256, maximum=1024,
-                                            value=512, step=64)
-                    image_height = gr.Slider(label="Image Height", minimum=256, maximum=1024,
-                                             value=512, step=64)
-                with gr.Row():
-                    seed = gr.Number(label="Seed", value=12345, precision=0)
-                    steps = gr.Slider(label="Steps", minimum=1, maximum=100, value=25, step=1)
-                cfg = gr.Slider(label="CFG Scale", minimum=1.0, maximum=32.0, value=2, step=0.01)
-                lowres_denoise = gr.Slider(label="Lowres Denoise (for initial latent)",
-                                           minimum=0.1, maximum=1.0, value=0.9, step=0.01)
-                highres_scale = gr.Slider(label="Highres Scale", minimum=1.0, maximum=3.0,
-                                          value=1.5, step=0.01)
-                highres_denoise = gr.Slider(label="Highres Denoise", minimum=0.1, maximum=0.9,
-                                            value=0.5, step=0.01)
-                a_prompt = gr.Textbox(label="Added Prompt", value='best quality')
-                n_prompt = gr.Textbox(label="Negative Prompt",
-                                      value='lowres, bad anatomy, bad hands, cropped, worst quality')
+
+    # with gr.Row():
+    #     relight_button = gr.Button(value="Relight", variant='primary')
+    # with gr.Row():
+    #     with gr.Column():
+    #         with gr.Row():
+    #             input_fg = gr.Image(source='upload', type="numpy", label="Foreground", height=380)
+    #             input_bg = gr.Image(source='upload', type="numpy", label="Background (fbc)",
+    #                                 height=380, visible=False)
+
+            # prompt = gr.Textbox(label="Lighting prompt",
+            #                     value='warm atmosphere, at home, bedroom')
+
+
+
+    with gr.Accordion("Advanced options", open=False):
+        with gr.Row():
+            image_width = gr.Slider(label="Image Width", minimum=256, maximum=1024,
+                                    value=512, step=64)
+            image_height = gr.Slider(label="Image Height", minimum=256, maximum=1024,
+                                        value=512, step=64)
+        with gr.Row():
+            seed = gr.Number(label="Seed", value=12345, precision=0)
+            steps = gr.Slider(label="Steps", minimum=1, maximum=100, value=25, step=1)
+        cfg = gr.Slider(label="CFG Scale", minimum=1.0, maximum=32.0, value=2, step=0.01)
+        lowres_denoise = gr.Slider(label="Lowres Denoise (for initial latent)",
+                                    minimum=0.1, maximum=1.0, value=0.9, step=0.01)
+        highres_scale = gr.Slider(label="Highres Scale", minimum=1.0, maximum=3.0,
+                                    value=1.5, step=0.01)
+        highres_denoise = gr.Slider(label="Highres Denoise", minimum=0.1, maximum=0.9,
+                                    value=0.5, step=0.01)
+        a_prompt = gr.Textbox(label="Added Prompt", value='best quality')
+        n_prompt = gr.Textbox(label="Negative Prompt",
+                                value='lowres, bad anatomy, bad hands, cropped, worst quality')
 
 
     FC_BG_SOURCES = [BGSource.NONE, BGSource.LEFT, BGSource.RIGHT, BGSource.TOP, BGSource.BOTTOM]
