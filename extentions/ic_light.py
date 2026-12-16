@@ -790,6 +790,16 @@ def ic_light_ui():
     with gr.Row():
         tutorial('ic_light.md')
     with gr.Row():
+        progress_window = grh.Image(label='Preview', show_label=False, visible=True,
+                                            height=380, elem_classes=['main_view'],
+                                            value=f'css/logo{random.randint(1, 5)}.png')
+        output_gallery = gr.Gallery(height=640, object_fit='contain', label='Outputs',visible=False)
+
+    progress_html = gr.HTML(value=modules.html.make_progress_html(0, 'IC-Light is ready'),
+                                    visible=False, elem_id='ic-light-progress-bar',
+                                    elem_classes='progress-bar')
+
+    with gr.Row():
         with gr.Column():
             with gr.Row():
                 input_fg = gr.Image(source='upload', type="numpy", label="Foreground", height=380)
@@ -807,13 +817,7 @@ def ic_light_ui():
             quick = gr.Dataset(samples=[[x] for x in QUICK_PROMPTS],
                                label='Lighting Quick List', components=[prompt])
             relight_button = gr.Button(value="Relight", variant='primary')
-            with gr.Row():
-                progress_window = grh.Image(label='Preview', show_label=False, visible=True,
-                                            height=380, elem_classes=['main_view'],
-                                            value=f'css/logo{random.randint(1, 5)}.png')
-            progress_html = gr.HTML(value=modules.html.make_progress_html(0, 'IC-Light is ready'),
-                                    visible=False, elem_id='ic-light-progress-bar',
-                                    elem_classes='progress-bar')
+
             with gr.Accordion("Advanced options", open=False):
                 with gr.Row():
                     image_width = gr.Slider(label="Image Width", minimum=256, maximum=1024,
@@ -833,8 +837,7 @@ def ic_light_ui():
                 a_prompt = gr.Textbox(label="Added Prompt", value='best quality')
                 n_prompt = gr.Textbox(label="Negative Prompt",
                                       value='lowres, bad anatomy, bad hands, cropped, worst quality')
-        with gr.Column():
-            output_gallery = gr.Gallery(height=640, object_fit='contain', label='Outputs')
+
 
     FC_BG_SOURCES = [BGSource.NONE, BGSource.LEFT, BGSource.RIGHT, BGSource.TOP, BGSource.BOTTOM]
     FBC_BG_SOURCES = [BGSource.UPLOAD, BGSource.UPLOAD_FLIP, BGSource.AMBIENT,
@@ -977,11 +980,21 @@ def ic_light_ui():
                 outputs=[input_bg, bg_source, steps, cfg, lowres_denoise],
                 queue=False, show_progress=False)
 
-    relight_button.click(lambda: gr.update(interactive=False), outputs=relight_button,
-                         queue=False) \
+    # relight_button.click(lambda: gr.update(interactive=False), outputs=relight_button,
+    #                      queue=False) \
+    #     .then(run_relight,
+    #           inputs=[mode, input_fg, input_bg, prompt, image_width, image_height,
+    #                   seed, steps, a_prompt, n_prompt, cfg, lowres_denoise,
+    #                   highres_scale, highres_denoise, bg_source],
+    #           outputs=[progress_html, progress_window, output_gallery]) \
+    #     .then(lambda: gr.update(interactive=True), outputs=relight_button, queue=False)
+
+
+    relight_button.click(lambda: (gr.update(interactive=False),[]),outputs=[relight_button,output_gallery]) \
         .then(run_relight,
               inputs=[mode, input_fg, input_bg, prompt, image_width, image_height,
                       seed, steps, a_prompt, n_prompt, cfg, lowres_denoise,
                       highres_scale, highres_denoise, bg_source],
               outputs=[progress_html, progress_window, output_gallery]) \
-        .then(lambda: gr.update(interactive=True), outputs=relight_button, queue=False)
+        .then(lambda: (gr.update(interactive=True),gr.update(visible=True)),outputs=[relight_button,output_gallery]) \
+            
