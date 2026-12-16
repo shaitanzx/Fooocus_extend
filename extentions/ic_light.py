@@ -805,6 +805,8 @@ def ic_light_ui():
             relight_button = gr.Button(value="Relight", variant='primary')
             preview_image = gr.Image(label='Preview (denoising in progress)',
                                      interactive=False, height=320)
+            status_text = gr.Textbox(label='IC-Light status', value='',
+                                     interactive=False, max_lines=1)
             with gr.Accordion("Advanced options", open=False):
                 with gr.Row():
                     image_width = gr.Slider(label="Image Width", minimum=256, maximum=1024,
@@ -863,20 +865,19 @@ def ic_light_ui():
 
     def run_relight(mode, input_fg, input_bg, prompt, image_width, image_height,
                     seed, steps, a_prompt, n_prompt, cfg, lowres_denoise,
-                    highres_scale, highres_denoise, bg_source_index,
-                    progress=gr.Progress()):
+                    highres_scale, highres_denoise, bg_source_index):
         if input_fg is None:
             gr.Warning('IC-Light: upload a foreground image first.')
-            return None, None
+            return None, None, ''
 
-        progress(0, desc='IC-Light: unloading Fooocus models ...')
+        yield None, None, 'IC-Light: unloading Fooocus models ...'
         unload_fooocus_completely()
 
         mode = ['fc', 'fbc', 'fcon'][mode]
         sources = FBC_BG_SOURCES if mode == 'fbc' else FC_BG_SOURCES
         bg_source = sources[bg_source_index]
 
-        progress(0.02, desc='IC-Light: extracting foreground ...')
+        yield None, None, 'IC-Light: extracting foreground ...'
         input_fg = _run_rmbg(input_fg)  # IC-Light expects a cut-out foreground
 
         events = queue_module.Queue()
@@ -917,10 +918,10 @@ def ic_light_ui():
             kind = event[0]
             if kind == 'progress':
                 _, frac, desc = event
-                progress(frac, desc=f'IC-Light: {desc}')
+                yield gr.update(), gr.update(), f'IC-Light: {desc} ({frac * 100:.0f}%)'
             elif kind == 'preview':
-                progress(0.5, desc='IC-Light: preview')
-                yield event[1], gr.update()
+                _, img = event
+                yield img, gr.update(), gr.update()
             elif kind == 'done':
                 results = event[1]
                 break
@@ -929,20 +930,22 @@ def ic_light_ui():
                 unload_fooocus_completely()
                 gr.Warning('IC-Light: out of VRAM. Reduce Image Width/Height '
                            'or Highres Scale.')
+                yield gr.update(), gr.update(), 'IC-Light: out of VRAM.'
                 break
             elif kind == 'error':
                 gr.Warning(f'IC-Light error: {event[1]}')
+                yield gr.update(), gr.update(), f'IC-Light error: {event[1]}'
                 break
 
         if results is not None:
-            progress(1.0, desc='IC-Light: saving ...')
+            yield gr.update(), gr.update(), 'IC-Light: saving ...'
             for img in results:
                 _, filename, _ = modules.util.generate_temp_filename(
                     folder=modules.config.path_outputs, extension='png',
                     name_prefix=f'iclight_{mode}')
                 os.makedirs(os.path.dirname(filename), exist_ok=True)
                 Image.fromarray(img).save(filename)
-            yield None, results
+            yield None, results, 'IC-Light: done ✓'
 
     input_fg.upload(on_upload, inputs=input_fg, outputs=[image_width, image_height],
                     show_progress=False, queue=False)
@@ -959,5 +962,5 @@ def ic_light_ui():
               inputs=[mode, input_fg, input_bg, prompt, image_width, image_height,
                       seed, steps, a_prompt, n_prompt, cfg, lowres_denoise,
                       highres_scale, highres_denoise, bg_source],
-              outputs=[preview_image, output_gallery]) \
+              outputs=[preview_image, output_gallery, status_text]) \
         .then(lambda: gr.update(interactive=True), outputs=relight_button, queue=False)
