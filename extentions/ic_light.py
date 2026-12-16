@@ -68,51 +68,52 @@ def defragment_vram():
 
 
 def unload_fooocus_completely():
-    import modules.default_pipeline as pipeline
-    print(f"\n[IC-Light] === Unloading ALL Fooocus models ===")
+    if PIPES is None:
+        import modules.default_pipeline as pipeline
+        print(f"\n[IC-Light] === Unloading ALL Fooocus models ===")
 
-    try:
-        mm.unload_all_models()
-        print(f"[IC-Light] ✓ Models properly unloaded from GPU")
-    except Exception as e:
-        print(f"[IC-Light] Warning during unload_all_models: {e}")
+        try:
+            mm.unload_all_models()
+            print(f"[IC-Light] ✓ Models properly unloaded from GPU")
+        except Exception as e:
+            print(f"[IC-Light] Warning during unload_all_models: {e}")
 
-    if len(mm.current_loaded_models) > 0:
-        for i in range(len(mm.current_loaded_models) - 1, -1, -1):
-            try:
-                m = mm.current_loaded_models.pop(i)
-                m.model_unload()
-                del m
-            except Exception as e:
-                print(f"[IC-Light] Warning: {e}")
-    try:
-        pipeline.final_unet = None
-        pipeline.final_clip = None
-        pipeline.final_vae = None
-        pipeline.final_refiner_unet = None
-        pipeline.final_refiner_vae = None
-        pipeline.final_expansion = None
-        pipeline.loaded_ControlNets = {}
-    except Exception as e:
-        print(f"[IC-Light] Warning: {e}")
+        if len(mm.current_loaded_models) > 0:
+            for i in range(len(mm.current_loaded_models) - 1, -1, -1):
+                try:
+                    m = mm.current_loaded_models.pop(i)
+                    m.model_unload()
+                    del m
+                except Exception as e:
+                    print(f"[IC-Light] Warning: {e}")
+        try:
+            pipeline.final_unet = None
+            pipeline.final_clip = None
+            pipeline.final_vae = None
+            pipeline.final_refiner_unet = None
+            pipeline.final_refiner_vae = None
+            pipeline.final_expansion = None
+            pipeline.loaded_ControlNets = {}
+        except Exception as e:
+            print(f"[IC-Light] Warning: {e}")
 
-    try:
-        pipeline.model_base = core.StableDiffusionModel()
-        pipeline.model_refiner = core.StableDiffusionModel()
-    except Exception as e:
-        print(f"[IC-Light] Warning: {e}")
+        try:
+            pipeline.model_base = core.StableDiffusionModel()
+            pipeline.model_refiner = core.StableDiffusionModel()
+        except Exception as e:
+            print(f"[IC-Light] Warning: {e}")
 
-    gc.collect()
-
-    if torch.cuda.is_available():
-        torch.cuda.synchronize()
-        torch.cuda.empty_cache()
-        torch.cuda.ipc_collect()
-        torch.cuda.reset_peak_memory_stats()
         gc.collect()
-        torch.cuda.synchronize()
 
-    defragment_vram()
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
+            torch.cuda.ipc_collect()
+            torch.cuda.reset_peak_memory_stats()
+            gc.collect()
+            torch.cuda.synchronize()
+
+        defragment_vram()
 
 
 # ----------------------------- config -----------------------------
