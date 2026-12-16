@@ -21,6 +21,8 @@
 import gc
 import math
 import os
+import threading
+import queue as queue_module
 
 import numpy as np
 import torch
@@ -158,6 +160,7 @@ MODE_LABELS = {
 PIPES = None          # active pipeline set (one mode at a time)
 _ACTIVE_MODE = None
 _RMBG_SESSION = None
+_VAEAPP = None        # Fooocus preview decoder (shared with the main preview infra)
 
 
 class BGSource(Enum):
@@ -444,7 +447,36 @@ def _to_cpu():
             p.text_encoder.to('cpu')
     gc.collect()
     torch.cuda.empty_cache()
-
+# ----------------------------- preview ----------------------------
+def _get_vaeapp():
+    """Fooocus's own preview decoder (vaeapp_sd15.pth) — the same one the main
+    generation preview uses. Zero download, ~0.1 MB fp16 in VRAM, ~1-3 ms per
+    decode at 2x latent resolution. Reuses the main pipeline's cache
+    (modules.core.VAE_approx_models) — never freed by IC-Light, it belongs to
+    the main preview infrastructure."""
+    global _VAEAPP
+    if _VAEAPP is not None:
+        return _VAEAPP
+    try:
+        filename = os.path.join(modules.config.path_vae_approx, 'vaeapp_sd15.pth')
+        if filename in core.VAE_approx_models:
+            _VAEAPP = core.VAE_approx_models[filename]
+        else:
+            sd = torch.load(filename, map_location='cpu', weights_only=True)
+            model = core.VAEApprox()
+            model.load_state_dict(sd)
+            del sd
+            model.eval()
+            if mm.should_use_fp16():
+                model.half()
+            model.to('cuda')
+            _VAEAPP = model
+            core.VAE_approx_models[filename] = model   # shared cache
+        print('[IC-Light] vaeapp preview decoder ready.')
+    except Exception as e:
+        print(f'[IC-Light] vaeapp unavailable ({e}) — previews will be skipped.')
+        _VAEAPP = None
+    return _VAEAPP
 
 # ----------------------------- helpers ----------------------------
 def _run_rmbg(img):
@@ -557,7 +589,7 @@ def _concat_pair(fg, bg, vae):
 @torch.inference_mode()
 def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
                a_prompt, n_prompt, cfg, highres_scale, highres_denoise,
-               lowres_denoise, bg_source):
+               lowres_denoise, bg_source, preview_cb=None, progress_cb=None):
     """fc / fcon pipeline: official gradio_demo.py recipe."""
     device = torch.device('cuda')
     vae = _to_gpu(mode)
@@ -565,6 +597,21 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
     input_bg = _gradient_bg(bg_source, image_width, image_height, lo=0, hi=255)
 
     rng = torch.Generator(device=device).manual_seed(int(seed))
+
+    def _make_cb(base, span, total, with_preview):
+        def _cb(pipe, i, t, cb_kwargs):
+            if progress_cb is not None:
+                progress_cb(base + span * (i + 1) / total, f'step {i + 1}/{total}')
+            if with_preview and preview_cb is not None:
+                dec = _get_vaeapp()
+                if dec is not None:
+                    x = cb_kwargs['latents'][0:1].to(next(dec.parameters()).dtype)
+                    img = dec(x) * 127.5 + 127.5
+                    img = img.movedim(1, -1)[0].float().cpu().numpy() \
+                           .clip(0, 255).astype(np.uint8)
+                    preview_cb(img)
+            return cb_kwargs
+        return _cb
 
     fg = _resize_and_center_crop(input_fg, image_width, image_height)
     concat_conds = _concat_single(fg, vae)
@@ -580,25 +627,28 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
             num_inference_steps=steps, num_images_per_prompt=1,
             generator=rng, output_type='latent', guidance_scale=cfg,
             cross_attention_kwargs={'concat_conds': concat_conds},
+            callback_on_step_end=_make_cb(0.05, 0.45, steps, True),
         ).images.to(vae.dtype) / vae.config.scaling_factor
     else:
         bg = _resize_and_center_crop(input_bg, image_width, image_height)
         bg_latent = _concat_single(bg, vae)
+        steps_i2i = max(1, int(round(steps / lowres_denoise)))
         latents = PIPES['i2i'](
             image=bg_latent, strength=lowres_denoise,
             prompt_embeds=conds, negative_prompt_embeds=unconds,
             width=image_width, height=image_height,
-            num_inference_steps=int(round(steps / lowres_denoise)),
-            num_images_per_prompt=1, generator=rng, output_type='latent',
-            guidance_scale=cfg,
+            num_inference_steps=steps_i2i, num_images_per_prompt=1,
+            generator=rng, output_type='latent', guidance_scale=cfg,
             cross_attention_kwargs={'concat_conds': concat_conds},
+            callback_on_step_end=_make_cb(0.05, 0.40, steps_i2i, True),
         ).images.to(vae.dtype) / vae.config.scaling_factor
 
     pixels = vae.decode(latents).sample
     pixels = _pytorch2numpy(pixels)
+    if progress_cb is not None:
+        progress_cb(0.50, 'decoding lowres ...')
 
     # release the lowres pass's reserved VRAM before the highres pass
-    # (speed cost: the highres pass re-allocates its blocks; detail: untouched)
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
@@ -615,18 +665,21 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
     fg = _resize_and_center_crop(input_fg, image_width, image_height)
     concat_conds = _concat_single(fg, vae)
 
+    steps_hr = max(1, int(round(steps / highres_denoise)))
     latents = PIPES['i2i'](
         image=latents, strength=highres_denoise,
         prompt_embeds=conds, negative_prompt_embeds=unconds,
         width=image_width, height=image_height,
-        num_inference_steps=int(round(steps / highres_denoise)),
-        num_images_per_prompt=1, generator=rng, output_type='latent',
-        guidance_scale=cfg,
+        num_inference_steps=steps_hr, num_images_per_prompt=1,
+        generator=rng, output_type='latent', guidance_scale=cfg,
         cross_attention_kwargs={'concat_conds': concat_conds},
+        callback_on_step_end=_make_cb(0.50, 0.48, steps_hr, True),
     ).images.to(vae.dtype) / vae.config.scaling_factor
 
     pixels = vae.decode(latents).sample
     results = _pytorch2numpy(pixels)
+    if progress_cb is not None:
+        progress_cb(1.0, 'saving ...')
 
     _to_cpu()
     return results
@@ -634,7 +687,8 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
 
 @torch.inference_mode()
 def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, steps,
-                a_prompt, n_prompt, cfg, highres_scale, highres_denoise, bg_source):
+                a_prompt, n_prompt, cfg, highres_scale, highres_denoise, bg_source,
+                preview_cb=None, progress_cb=None):
     """fbc pipeline: official gradio_demo_bg.py recipe.
     The background is a CONDITION (not an initial latent): the main pass is t2i."""
     device = torch.device('cuda')
@@ -653,6 +707,21 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
 
     rng = torch.Generator(device=device).manual_seed(int(seed))
 
+    def _make_cb(base, span, total, with_preview):
+        def _cb(pipe, i, t, cb_kwargs):
+            if progress_cb is not None:
+                progress_cb(base + span * (i + 1) / total, f'step {i + 1}/{total}')
+            if with_preview and preview_cb is not None:
+                dec = _get_vaeapp()
+                if dec is not None:
+                    x = cb_kwargs['latents'][0:1].to(next(dec.parameters()).dtype)
+                    img = dec(x) * 127.5 + 127.5
+                    img = img.movedim(1, -1)[0].float().cpu().numpy() \
+                           .clip(0, 255).astype(np.uint8)
+                    preview_cb(img)
+            return cb_kwargs
+        return _cb
+
     fg = _resize_and_center_crop(input_fg, image_width, image_height)
     bg = _resize_and_center_crop(input_bg, image_width, image_height)
     concat_conds = _concat_pair(fg, bg, vae)
@@ -667,12 +736,15 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
         num_inference_steps=steps, num_images_per_prompt=1,
         generator=rng, output_type='latent', guidance_scale=cfg,
         cross_attention_kwargs={'concat_conds': concat_conds},
+        callback_on_step_end=_make_cb(0.05, 0.80, steps, True),
     ).images.to(vae.dtype) / vae.config.scaling_factor
 
     pixels = vae.decode(latents).sample
     pixels = _pytorch2numpy(pixels)
+    if progress_cb is not None:
+        progress_cb(0.85, 'decoding ...')
 
-    # release the lowres pass's reserved VRAM before the highres pass
+    # release the main pass's reserved VRAM before the highres pass
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
@@ -690,18 +762,21 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
     bg = _resize_and_center_crop(input_bg, image_width, image_height)
     concat_conds = _concat_pair(fg, bg, vae)
 
+    steps_hr = max(1, int(round(steps / highres_denoise)))
     latents = PIPES['i2i'](
         image=latents, strength=highres_denoise,
         prompt_embeds=conds, negative_prompt_embeds=unconds,
         width=image_width, height=image_height,
-        num_inference_steps=int(round(steps / highres_denoise)),
-        num_images_per_prompt=1, generator=rng, output_type='latent',
-        guidance_scale=cfg,
+        num_inference_steps=steps_hr, num_images_per_prompt=1,
+        generator=rng, output_type='latent', guidance_scale=cfg,
         cross_attention_kwargs={'concat_conds': concat_conds},
+        callback_on_step_end=_make_cb(0.85, 0.13, steps_hr, True),
     ).images.to(vae.dtype) / vae.config.scaling_factor
 
     pixels = vae.decode(latents).sample
     results = _pytorch2numpy(pixels)
+    if progress_cb is not None:
+        progress_cb(1.0, 'saving ...')
 
     _to_cpu()
     return results
@@ -728,6 +803,8 @@ def ic_light_ui():
             quick = gr.Dataset(samples=[[x] for x in QUICK_PROMPTS],
                                label='Lighting Quick List', components=[prompt])
             relight_button = gr.Button(value="Relight", variant='primary')
+            preview_image = gr.Image(label='Preview (denoising in progress)',
+                                     interactive=False, height=320)
             with gr.Accordion("Advanced options", open=False):
                 with gr.Row():
                     image_width = gr.Slider(label="Image Width", minimum=256, maximum=1024,
@@ -786,38 +863,86 @@ def ic_light_ui():
 
     def run_relight(mode, input_fg, input_bg, prompt, image_width, image_height,
                     seed, steps, a_prompt, n_prompt, cfg, lowres_denoise,
-                    highres_scale, highres_denoise, bg_source_index):
+                    highres_scale, highres_denoise, bg_source_index,
+                    progress=gr.Progress()):
         if input_fg is None:
             gr.Warning('IC-Light: upload a foreground image first.')
-            return None
+            return None, None
 
+        progress(0, desc='IC-Light: unloading Fooocus models ...')
         unload_fooocus_completely()
 
         mode = ['fc', 'fbc', 'fcon'][mode]
         sources = FBC_BG_SOURCES if mode == 'fbc' else FC_BG_SOURCES
         bg_source = sources[bg_source_index]
 
+        progress(0.02, desc='IC-Light: extracting foreground ...')
         input_fg = _run_rmbg(input_fg)  # IC-Light expects a cut-out foreground
 
-        if mode == 'fbc':
-            results = process_fbc(input_fg, input_bg, prompt, int(image_width),
-                                  int(image_height), int(seed), int(steps),
-                                  a_prompt, n_prompt, float(cfg), float(highres_scale),
-                                  float(highres_denoise), bg_source)
-        else:  # fc / fcon
-            results = process_fc(mode, input_fg, prompt, int(image_width), int(image_height),
-                                 int(seed), int(steps), a_prompt, n_prompt, float(cfg),
-                                 float(highres_scale), float(highres_denoise),
-                                 float(lowres_denoise), bg_source)
-        if results is None:
-            return None
-        for img in results:
-            _, filename, _ = modules.util.generate_temp_filename(
-                folder=modules.config.path_outputs, extension='png',
-                name_prefix=f'iclight_{mode}')
-            os.makedirs(os.path.dirname(filename), exist_ok=True)
-            Image.fromarray(img).save(filename)
-        return results
+        events = queue_module.Queue()
+
+        def preview_cb(img):
+            events.put(('preview', img))
+
+        def progress_cb(frac, desc):
+            events.put(('progress', frac, desc))
+
+        def worker():
+            try:
+                if mode == 'fbc':
+                    res = process_fbc(input_fg, input_bg, prompt, int(image_width),
+                                      int(image_height), int(seed), int(steps),
+                                      a_prompt, n_prompt, float(cfg),
+                                      float(highres_scale), float(highres_denoise),
+                                      bg_source, preview_cb=preview_cb,
+                                      progress_cb=progress_cb)
+                else:
+                    res = process_fc(mode, input_fg, prompt, int(image_width),
+                                     int(image_height), int(seed), int(steps),
+                                     a_prompt, n_prompt, float(cfg),
+                                     float(highres_scale), float(highres_denoise),
+                                     float(lowres_denoise), bg_source,
+                                     preview_cb=preview_cb, progress_cb=progress_cb)
+                events.put(('done', res))
+            except torch.cuda.OutOfMemoryError:
+                events.put(('oom', None))
+            except Exception as e:
+                events.put(('error', str(e)))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+        results = None
+        while True:
+            event = events.get()
+            kind = event[0]
+            if kind == 'progress':
+                _, frac, desc = event
+                progress(frac, desc=f'IC-Light: {desc}')
+            elif kind == 'preview':
+                progress(0.5, desc='IC-Light: preview')
+                yield event[1], gr.update()
+            elif kind == 'done':
+                results = event[1]
+                break
+            elif kind == 'oom':
+                _free_pipes()
+                unload_fooocus_completely()
+                gr.Warning('IC-Light: out of VRAM. Reduce Image Width/Height '
+                           'or Highres Scale.')
+                break
+            elif kind == 'error':
+                gr.Warning(f'IC-Light error: {event[1]}')
+                break
+
+        if results is not None:
+            progress(1.0, desc='IC-Light: saving ...')
+            for img in results:
+                _, filename, _ = modules.util.generate_temp_filename(
+                    folder=modules.config.path_outputs, extension='png',
+                    name_prefix=f'iclight_{mode}')
+                os.makedirs(os.path.dirname(filename), exist_ok=True)
+                Image.fromarray(img).save(filename)
+            yield None, results
 
     input_fg.upload(on_upload, inputs=input_fg, outputs=[image_width, image_height],
                     show_progress=False, queue=False)
@@ -834,5 +959,5 @@ def ic_light_ui():
               inputs=[mode, input_fg, input_bg, prompt, image_width, image_height,
                       seed, steps, a_prompt, n_prompt, cfg, lowres_denoise,
                       highres_scale, highres_denoise, bg_source],
-              outputs=output_gallery) \
+              outputs=[preview_image, output_gallery]) \
         .then(lambda: gr.update(interactive=True), outputs=relight_button, queue=False)
