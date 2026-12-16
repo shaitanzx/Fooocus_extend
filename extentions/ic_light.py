@@ -34,6 +34,7 @@ from enum import Enum
 
 import modules.config
 import modules.util
+import modules.private_logger
 
 from diffusers import StableDiffusionPipeline, StableDiffusionImg2ImgPipeline
 from diffusers import AutoencoderKL, UNet2DConditionModel, DPMSolverMultistepScheduler
@@ -1035,12 +1036,38 @@ def ic_light_ui():
                 finished = True
 
         if results is not None:
-            for img in results:
-                _, filename, _ = modules.util.generate_temp_filename(
-                    folder=modules.config.path_outputs, extension='png',
-                    name_prefix=f'iclight_{mode}')
-                os.makedirs(os.path.dirname(filename), exist_ok=True)
-                Image.fromarray(img).save(filename)
+            # Shared per-day log (outputs/<date>/log.html): the same mechanism
+            # as the main generation (modules.private_logger.log). The file is
+            # created on the first write if it does not exist yet.
+            d = [('', 'grid', 'GRID')]
+            d.append(('Prompt', 'prompt', prompt + ', ' + a_prompt))
+            d.append(('Negative Prompt', 'negative_prompt', n_prompt))
+            d.append(('IC-Light Model', 'iclight_model', mode))
+            d.append(('Background Source', 'bg_source', bg_source.value))
+            d.append(('Seed', 'seed', seed))
+            d.append(('Steps', 'steps', steps))
+            d.append(('Guidance Scale', 'guidance_scale', cfg))
+            if mode == 'fbc':
+                d.append(('Background Image', 'background_image',
+                          'uploaded' if input_bg is not None
+                          else 'generated (ambient/gradient)'))
+            else:
+                d.append(('Lowres Denoise', 'lowres_denoise', lowres_denoise))
+            d.append(('Highres Scale', 'highres_scale', highres_scale))
+            d.append(('Highres Denoise', 'highres_denoise', highres_denoise))
+
+            # log the GRID WALL like the main generation does (one entry per task)
+            H, W, C = results[0].shape
+            cols = float(len(results)) ** 0.5
+            cols = int(math.ceil(cols))
+            rows = int(math.ceil(float(len(results)) / cols))
+            wall = np.zeros(shape=(H * rows, W * cols, C), dtype=np.uint8)
+            for y in range(rows):
+                for x in range(cols):
+                    if y * cols + x < len(results):
+                        wall[y * H:y * H + H, x * W:x * W + W, :] = results[y * cols + x]
+            d.append(('Resolution', 'resolution', f'{wall.shape[1]} x {wall.shape[0]}'))
+            modules.private_logger.log(wall, metadata=d, name_prefix=f'iclight_{mode}')
             # finish (main-style): спрятать бар и окно, показать галерею
             yield gr.update(visible=False), \
                 gr.update(visible=False), \
