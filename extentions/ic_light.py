@@ -673,6 +673,8 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
         bg = _resize_and_center_crop(input_bg, image_width, image_height)
         bg_latent = _concat_single(bg, vae)
         steps_i2i = max(1, int(round(steps / lowres_denoise)))
+        # img2img executes only int(n * strength) steps of the schedule
+        executed_i2i = max(1, int(steps_i2i * lowres_denoise))
         latents = PIPES['i2i'](
             image=bg_latent, strength=lowres_denoise,
             prompt_embeds=conds, negative_prompt_embeds=unconds,
@@ -680,7 +682,7 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
             num_inference_steps=steps_i2i, num_images_per_prompt=1,
             generator=rng, output_type='latent', guidance_scale=cfg,
             cross_attention_kwargs={'concat_conds': concat_conds},
-            callback_on_step_end=_make_cb(0.05, 0.40, steps_i2i, True),
+            callback_on_step_end=_make_cb(0.05, 0.40, executed_i2i, True),
         ).images.to(vae.dtype) / vae.config.scaling_factor
 
     pixels = vae.decode(latents).sample
@@ -706,6 +708,8 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
     concat_conds = _concat_single(fg, vae)
 
     steps_hr = max(1, int(round(steps / highres_denoise)))
+    # img2img executes only int(n * strength) steps of the schedule
+    executed_hr = max(1, int(steps_hr * highres_denoise))
     latents = PIPES['i2i'](
         image=latents, strength=highres_denoise,
         prompt_embeds=conds, negative_prompt_embeds=unconds,
@@ -713,7 +717,7 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
         num_inference_steps=steps_hr, num_images_per_prompt=1,
         generator=rng, output_type='latent', guidance_scale=cfg,
         cross_attention_kwargs={'concat_conds': concat_conds},
-        callback_on_step_end=_make_cb(0.50, 0.48, steps_hr, True),
+        callback_on_step_end=_make_cb(0.50, 0.48, executed_hr, True),
     ).images.to(vae.dtype) / vae.config.scaling_factor
 
     pixels = vae.decode(latents).sample
@@ -803,6 +807,8 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
     concat_conds = _concat_pair(fg, bg, vae)
 
     steps_hr = max(1, int(round(steps / highres_denoise)))
+    # img2img executes only int(n * strength) steps of the schedule
+    executed_hr = max(1, int(steps_hr * highres_denoise))
     latents = PIPES['i2i'](
         image=latents, strength=highres_denoise,
         prompt_embeds=conds, negative_prompt_embeds=unconds,
@@ -810,7 +816,7 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
         num_inference_steps=steps_hr, num_images_per_prompt=1,
         generator=rng, output_type='latent', guidance_scale=cfg,
         cross_attention_kwargs={'concat_conds': concat_conds},
-        callback_on_step_end=_make_cb(0.85, 0.13, steps_hr, True),
+        callback_on_step_end=_make_cb(0.85, 0.13, executed_hr, True),
     ).images.to(vae.dtype) / vae.config.scaling_factor
 
     pixels = vae.decode(latents).sample
