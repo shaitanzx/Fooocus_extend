@@ -979,7 +979,7 @@ def ic_light_ui():
             # same mechanism as the main generation; the file is created on the
             # first write if it does not exist yet
             for img in imgs:
-                d = [('', 'grid', 'GRID')]
+                d = [('', 'ic_light', 'IC_Light')]
                 d.append(('Prompt', 'prompt', prompt + ', ' + a_prompt))
                 d.append(('Negative Prompt', 'negative_prompt', n_prompt))
                 d.append(('IC-Light Model', 'iclight_model', mode))
