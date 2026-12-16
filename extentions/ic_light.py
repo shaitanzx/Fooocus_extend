@@ -117,8 +117,8 @@ def unload_fooocus_completely():
 
 
 # ----------------------------- config -----------------------------
-IC_LIGHT_DIR = os.path.abspath(os.path.join(modules.config.paths_checkpoints[0], '..', 'ic_light'))
-os.makedirs(IC_LIGHT_DIR, exist_ok=True)
+IC_LIGHT_DIR = modules.config.path_ic_light
+#os.makedirs(IC_LIGHT_DIR, exist_ok=True)
 
 SD15_REPO = 'stablediffusionapi/realistic-vision-v51'   # official IC-Light demo default
 # SD15_REPO = 'stable-diffusion-v1-5/stable-diffusion-v1-5'  # lighter alternative
@@ -313,16 +313,19 @@ def _build_pipes(mode):
 
     print(f"[IC-Light] Loading {MODEL_FILES[mode]} (RAM before: {_ram_gb():.1f} GB) ...")
 
-    tokenizer = CLIPTokenizer.from_pretrained(SD15_REPO, subfolder="tokenizer")
+    tokenizer = CLIPTokenizer.from_pretrained(SD15_REPO, subfolder="tokenizer",cache_dir=IC_LIGHT_DIR)
     text_encoder = CLIPTextModel.from_pretrained(SD15_REPO, subfolder="text_encoder",
                                                  torch_dtype=torch.float16,
-                                                 low_cpu_mem_usage=True)
+                                                 low_cpu_mem_usage=True,
+                                                 cache_dir=IC_LIGHT_DIR)
     vae = AutoencoderKL.from_pretrained(SD15_REPO, subfolder="vae",
                                         torch_dtype=torch.float16,
-                                        low_cpu_mem_usage=True)
+                                        low_cpu_mem_usage=True,
+                                        cache_dir=IC_LIGHT_DIR)
     unet = UNet2DConditionModel.from_pretrained(SD15_REPO, subfolder="unet",
                                                 torch_dtype=torch.float16,
-                                                low_cpu_mem_usage=True)
+                                                low_cpu_mem_usage=True,
+                                                cache_dir=IC_LIGHT_DIR)
 
     conv_in_ch = MODEL_CONV_IN[mode]
     with torch.no_grad():
