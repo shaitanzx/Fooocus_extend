@@ -799,16 +799,24 @@ def ic_light_ui():
 
         input_fg = _run_rmbg(input_fg)  # IC-Light expects a cut-out foreground
 
-        if mode == 'fbc':
-            results = process_fbc(input_fg, input_bg, prompt, int(image_width),
-                                  int(image_height), int(seed), int(steps),
-                                  a_prompt, n_prompt, float(cfg), float(highres_scale),
-                                  float(highres_denoise), bg_source)
-        else:  # fc / fcon
-            results = process_fc(mode, input_fg, prompt, int(image_width), int(image_height),
-                                 int(seed), int(steps), a_prompt, n_prompt, float(cfg),
-                                 float(highres_scale), float(highres_denoise),
-                                 float(lowres_denoise), bg_source)
+        try:
+            if mode == 'fbc':
+                results = process_fbc(input_fg, input_bg, prompt, int(image_width),
+                                      int(image_height), int(seed), int(steps),
+                                      a_prompt, n_prompt, float(cfg), float(highres_scale),
+                                      float(highres_denoise), bg_source)
+            else:  # fc / fcon
+                results = process_fc(mode, input_fg, prompt, int(image_width), int(image_height),
+                                     int(seed), int(steps), a_prompt, n_prompt, float(cfg),
+                                     float(highres_scale), float(highres_denoise),
+                                     float(lowres_denoise), bg_source)
+        except torch.cuda.OutOfMemoryError:
+            # VRAM OOM: полностью чистим, чтобы следующий запуск начался с нуля
+            _free_pipes()
+            unload_fooocus_completely()
+            gr.Warning('IC-Light: out of VRAM. Reduce Image Width/Height '
+                       'or Highres Scale.')
+            return None
         if results is None:
             return None
         for img in results:
