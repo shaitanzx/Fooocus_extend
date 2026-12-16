@@ -424,13 +424,13 @@ def _to_gpu(mode):
     # only, so it is a no-op for single-image runs. The ~13 GB readings on T4
     # are mostly the CUDA caching allocator's RESERVED pool, not live tensors —
     # torch.cuda.empty_cache() between passes releases it (see process_*).
-    try:
-        PIPES['t2i'].enable_attention_slicing()
-        PIPES['t2i'].enable_vae_slicing()
-        PIPES['i2i'].enable_attention_slicing()
-        PIPES['i2i'].enable_vae_slicing()
-    except Exception as e:
-        print(f'[IC-Light] Warning: could not enable memory-efficient slicing: {e}')
+    # try:
+    #     PIPES['t2i'].enable_attention_slicing()
+    #     PIPES['t2i'].enable_vae_slicing()
+    #     PIPES['i2i'].enable_attention_slicing()
+    #     PIPES['i2i'].enable_vae_slicing()
+    # except Exception as e:
+    #     print(f'[IC-Light] Warning: could not enable memory-efficient slicing: {e}')
     torch.cuda.empty_cache()
     return PIPES['t2i'].vae
 
