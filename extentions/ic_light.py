@@ -848,7 +848,9 @@ def ic_light_ui():
             image_height = gr.Slider(label="Image Height", minimum=256, maximum=1024,
                                         value=512, step=64)
         with gr.Row():
-            seed = gr.Number(label="Seed", value=12345, precision=0)
+            with gr.Group():
+                seed_random = gr.Checkbox(label='Random', value=False)
+                seed = gr.Number(label="Seed", value=12345, precision=0)
             steps = gr.Slider(label="Steps", minimum=1, maximum=100, value=25, step=1)
         cfg = gr.Slider(label="CFG Scale", minimum=1.0, maximum=32.0, value=2, step=0.01)
         lowres_denoise = gr.Slider(label="Lowres Denoise (for initial latent)",
@@ -1011,8 +1013,10 @@ def ic_light_ui():
     #                   highres_scale, highres_denoise, bg_source],
     #           outputs=[progress_html, progress_window, output_gallery]) \
     #     .then(lambda: gr.update(interactive=True), outputs=relight_button, queue=False)
-
-
+    def random_checked(r):
+        return gr.update(visible=r)
+    seed_random.change(random_checked, inputs=[seed_random], outputs=[seed],
+                                   queue=False, show_progress=False)
     relight_button.click(lambda: (gr.update(interactive=False),[]),outputs=[relight_button,output_gallery]) \
         .then(run_relight,
               inputs=[mode, input_fg, input_bg, prompt, image_width, image_height,
