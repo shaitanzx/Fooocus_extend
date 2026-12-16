@@ -41,7 +41,6 @@ from modules.model_loader import load_file_from_url
 import ldm_patched.modules.model_management as mm
 from extentions.tutorial import tutorial
 import modules.core as core
-import gc
 
 try:
     import psutil
@@ -270,6 +269,36 @@ def _free_pipes():
                   'somewhere — send this log line to the developer.')
         if _malloc_trim():
             print(f'[IC-Light] malloc_trim done (RAM: {_ram_gb():.1f} GB).')
+def unload_if_loaded():
+    """Public hook for the main generation worker (async_worker.worker).
+
+    Called right after a generation task is popped off the queue, BEFORE any
+    SDXL model is loaded: if an IC-Light pipeline is still resident from a
+    previous Relight run, this frees its ~2.2 GB of RAM/VRAM so the main
+    generation has the full memory budget. No-op (and silent) when nothing is
+    loaded, so it is cheap to call unconditionally on every task."""
+    if PIPES is not None:
+        print('[IC-Light] Main generation started — releasing IC-Light models.')
+        _free_pipes()
+    _free_rmbg_session()
+
+def _free_rmbg_session():
+    """Release the rembg foreground-extraction session (~170 MB CPU RAM held
+    by the global _RMBG_SESSION as an onnxruntime InferenceSession for the
+    isnet-general-use model).
+
+    Called when IC-Light is fully unloaded (returning to main generation),
+    NOT on mode switch inside _build_pipes — so switching fc->fbc->fcon does
+    not force a rembg reload on the next Relight. onnxruntime closes its
+    InferenceSession via __del__ on garbage collection, so nulling the global
+    and gc.collect()-ing is enough; no explicit .close() is required."""
+    global _RMBG_SESSION
+    if _RMBG_SESSION is not None:
+        had = _RMBG_SESSION
+        _RMBG_SESSION = None
+        del had
+        gc.collect()  # let onnxruntime's __del__ release the InferenceSession
+        print(f'[IC-Light] rembg session freed (RAM: {_ram_gb():.1f} GB).')
 
 
 def _merge_delta_inplace(model_sd, sd_offset):

@@ -2604,7 +2604,19 @@ def worker():
         
         if len(async_tasks) > 0:
             task = async_tasks.pop(0)
-            
+
+            # Release any IC-Light pipeline still resident from a previous Relight
+            # run BEFORE the main generation loads its SDXL models: IC-Light keeps
+            # ~2.2 GB of fp16 SD1.5 weights in RAM/VRAM between runs (for fast
+            # reuse of the same mode), and the main pipeline needs that budget.
+            # Lazy import so the diffusers/rembg deps are only pulled in if the
+            # user actually opened the IC-Light tab; no-op when nothing is loaded.
+            try:
+                from extentions import ic_light
+                ic_light.unload_if_loaded()
+            except Exception as e:
+                print(f'[Fooocus] IC-Light unload hook skipped: {e}')
+        
             try:
                 handler(task)
                 if task.enable_obp:
