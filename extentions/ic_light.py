@@ -177,7 +177,43 @@ class BGSource(Enum):
     TOP = "Top Light"
     BOTTOM = "Bottom Light"
 
+# The bg_source Radio shows ALL sources statically (order matters: the Radio
+# is type='index' and resolve_bg_source() maps the picked index back to a
+# BGSource). Swapping the choices at runtime crashes gradio 3.41.
+ALL_BG_SOURCES = [BGSource.NONE, BGSource.LEFT, BGSource.RIGHT, BGSource.TOP,
+                  BGSource.BOTTOM, BGSource.UPLOAD, BGSource.UPLOAD_FLIP,
+                  BGSource.AMBIENT]
 
+
+def resolve_bg_source(mode, bg_source_index, input_bg):
+    """Map the static bg_source Radio index to a BGSource for the given mode.
+
+    The Radio never swaps its choices at runtime (that crashed gradio 3.41
+    with "ValueError: '...' is not in list" whenever a value picked under the
+    other mode survived a mode switch). Picks that do not fit the selected
+    mode fall back with a warning instead:
+      fc/fcon + UPLOAD / UPLOAD_FLIP / AMBIENT          -> NONE
+      fbc + NONE                                        -> UPLOAD (AMBIENT without an uploaded bg)
+      fbc + UPLOAD / UPLOAD_FLIP without an uploaded bg -> AMBIENT
+    """
+    idx = int(bg_source_index) if bg_source_index is not None else 0
+    src = ALL_BG_SOURCES[max(0, min(idx, len(ALL_BG_SOURCES) - 1))]
+    if mode == 'fbc':
+        if src == BGSource.NONE:
+            fallback = BGSource.UPLOAD if input_bg is not None else BGSource.AMBIENT
+            gr.Warning(f'IC-Light fbc: "{src.value}" is not a background '
+                       f'condition -> using "{fallback.value}".')
+            src = fallback
+        elif src in (BGSource.UPLOAD, BGSource.UPLOAD_FLIP) and input_bg is None:
+            gr.Warning('IC-Light fbc: no background uploaded -> '
+                       'using "Ambient (grey)".')
+            src = BGSource.AMBIENT
+    elif src not in (BGSource.NONE, BGSource.LEFT, BGSource.RIGHT,
+                     BGSource.TOP, BGSource.BOTTOM):
+        gr.Warning(f'IC-Light {mode}: "{src.value}" is fbc-only '
+                   '-> using "None (prompt only)".')
+        src = BGSource.NONE
+    return src
 # ----------------------------- models -----------------------------
 def _model_path(mode):
     return os.path.join(IC_LIGHT_DIR, MODEL_FILES[mode])
@@ -816,11 +852,18 @@ def ic_light_ui():
         mode = gr.Radio(choices=list(MODE_LABELS.values()),
                             value=MODE_LABELS['fc'], label='IC-Light model', type='index')
     with gr.Row():
-        bg_source = gr.Radio(choices=[BGSource.NONE.value, BGSource.LEFT.value,
-                                          BGSource.RIGHT.value, BGSource.TOP.value,
-                                          BGSource.BOTTOM.value],
-                                 value=BGSource.NONE.value,
-                                 label="Lighting Preference (Initial Latent)", type='index')
+        # Static FULL choice list: swapping Radio choices at runtime makes
+        # gradio 3.41 crash with "ValueError: '...' is not in list" when a
+        # value picked under the other mode survives the switch (fbc <-> fc).
+        # Cross-mode picks are resolved with fallbacks in resolve_bg_source().
+        # NOTE: the order must match ALL_BG_SOURCES (the Radio is type='index').
+        bg_source = gr.Radio(choices=['None (prompt only)', 'Left Light',
+                                      'Right Light', 'Top Light', 'Bottom Light',
+                                      'Use Background Image (fbc)',
+                                      'Use Flipped Background Image (fbc)',
+                                      'Ambient (grey, fbc)'],
+                             value='None (prompt only)',
+                             label="Lighting Preference (Initial Latent)", type='index')
     with gr.Row():
         quick = gr.Dataset(samples=[[x] for x in QUICK_PROMPTS],
                                label='Lighting Quick List', components=[prompt])
@@ -864,9 +907,9 @@ def ic_light_ui():
                                 value='lowres, bad anatomy, bad hands, cropped, worst quality')
 
 
-    FC_BG_SOURCES = [BGSource.NONE, BGSource.LEFT, BGSource.RIGHT, BGSource.TOP, BGSource.BOTTOM]
-    FBC_BG_SOURCES = [BGSource.UPLOAD, BGSource.UPLOAD_FLIP, BGSource.AMBIENT,
-                      BGSource.LEFT, BGSource.RIGHT, BGSource.TOP, BGSource.BOTTOM]
+    # FC_BG_SOURCES = [BGSource.NONE, BGSource.LEFT, BGSource.RIGHT, BGSource.TOP, BGSource.BOTTOM]
+    # FBC_BG_SOURCES = [BGSource.UPLOAD, BGSource.UPLOAD_FLIP, BGSource.AMBIENT,
+    #                   BGSource.LEFT, BGSource.RIGHT, BGSource.TOP, BGSource.BOTTOM]
 
     def on_mode_change(index):
         # index: 0=fc, 1=fbc, 2=fcon
@@ -875,16 +918,17 @@ def ic_light_ui():
         # old model is freed and the new one loaded only when Relight is
         # pressed with a different mode (_build_pipes handles both cases:
         # same mode -> reuse the RAM copy, different mode -> free then load).
+        # NOTE: bg_source is NOT touched here: its choices are static (see the
+        # Radio definition); cross-mode picks are resolved in resolve_bg_source().
         mode = ['fc', 'fbc', 'fcon'][index]
         is_fbc = mode == 'fbc'
-        sources = FBC_BG_SOURCES if is_fbc else FC_BG_SOURCES
         return [
             gr.update(visible=is_fbc),
-            gr.update(choices=[e.value for e in sources],
-                      value=sources[0].value),
             gr.update(value=20 if is_fbc else 25),
             gr.update(value=7.0 if is_fbc else 2.0),
             gr.update(visible=not is_fbc),
+            gr.update(samples=[[x] for x in (QUICK_PROMPTS_FBC if is_fbc
+                                             else QUICK_PROMPTS)]),
         ]
 
     def on_upload(image):
@@ -910,7 +954,7 @@ def ic_light_ui():
 
         mode = ['fc', 'fbc', 'fcon'][mode]
         sources = FBC_BG_SOURCES if mode == 'fbc' else FC_BG_SOURCES
-        bg_source = sources[bg_source_index]
+        bg_source = resolve_bg_source(mode, bg_source_index, input_bg)
 
         yield gr.update(visible=True, value=modules.html.make_progress_html(2, 'Extracting foreground ...')), \
             gr.update(), \
@@ -1002,7 +1046,7 @@ def ic_light_ui():
                 show_progress=False, queue=False)
 
     mode.change(on_mode_change, inputs=mode,
-                outputs=[input_bg, bg_source, steps, cfg, lowres_denoise],
+                outputs=[input_bg, steps, cfg, lowres_denoise, quick],
                 queue=False, show_progress=False)
 
     # relight_button.click(lambda: gr.update(interactive=False), outputs=relight_button,
@@ -1014,7 +1058,7 @@ def ic_light_ui():
     #           outputs=[progress_html, progress_window, output_gallery]) \
     #     .then(lambda: gr.update(interactive=True), outputs=relight_button, queue=False)
     def random_checked(r):
-        return gr.update(visible=r)
+        return gr.update(visible=not r)
     seed_random.change(random_checked, inputs=[seed_random], outputs=[seed],
                                    queue=False, show_progress=False)
     relight_button.click(lambda: (gr.update(interactive=False),[]),outputs=[relight_button,output_gallery]) \
