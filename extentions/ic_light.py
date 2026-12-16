@@ -793,7 +793,7 @@ def ic_light_ui():
         progress_window = grh.Image(label='Preview', show_label=False, visible=True,
                                             height=380, elem_classes=['main_view'],
                                             value=f'css/logo{random.randint(1, 5)}.png')
-        output_gallery = gr.Gallery(height=380, object_fit='contain', label='Outputs',visible=False,elem_classes=['image_gallery'])
+        output_gallery = gr.Gallery(height=380, object_fit='contain', label='Outputs',visible=False,elem_classes=['resizable_area', 'main_view', 'final_gallery', 'image_gallery'])
 
     progress_html = gr.HTML(value=modules.html.make_progress_html(0, 'IC-Light is ready'),
                                     visible=False, elem_id='ic-light-progress-bar',
