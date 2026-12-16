@@ -35,6 +35,7 @@ from enum import Enum
 import modules.config
 import modules.util
 import modules.private_logger
+import modules.constants as constants
 
 from diffusers import StableDiffusionPipeline, StableDiffusionImg2ImgPipeline
 from diffusers import AutoencoderKL, UNet2DConditionModel, DPMSolverMultistepScheduler
@@ -901,6 +902,8 @@ def ic_light_ui():
             with gr.Group():
                 seed_random = gr.Checkbox(label='Random', value=False)
                 seed = gr.Number(label="Seed", value=12345, precision=0)
+            image_number = gr.Slider(label="Image Number",
+                                     minimum=1, maximum=8, value=1, step=1)
             steps = gr.Slider(label="Steps", minimum=1, maximum=100, value=25, step=1)
         cfg = gr.Slider(label="CFG Scale", minimum=1.0, maximum=32.0, value=2, step=0.01)
         lowres_denoise = gr.Slider(label="Lowres Denoise (for initial latent)",
@@ -950,8 +953,8 @@ def ic_light_ui():
         return ', '.join(y.split(', ')[:2] + [x[0]])
 
     def run_relight(mode, input_fg, input_bg, prompt, image_width, image_height,
-                    seed, steps, a_prompt, n_prompt, cfg, lowres_denoise,
-                    highres_scale, highres_denoise, bg_source_index):
+                    seed, image_number, steps, a_prompt, n_prompt, cfg,
+                    lowres_denoise, highres_scale, highres_denoise, bg_source_index):
         # start (main-style): показать бар, очистить окно предпросмотра
         yield gr.update(visible=True, value=modules.html.make_progress_html(1, 'Waiting for IC-Light task to start ...')), \
             gr.update(visible=True, value=None), \
@@ -969,31 +972,69 @@ def ic_light_ui():
 
         input_fg = _run_rmbg(input_fg)  # IC-Light expects a cut-out foreground
 
-        events = queue_module.Queue()
+                events = queue_module.Queue()
 
-        def preview_cb(img):
-            events.put(('preview', img))
-
-        def progress_cb(frac, desc):
-            events.put(('progress', frac, desc))
+        def _log_results(imgs, task_seed, img_tag):
+            # per-image entries in the shared per-day log (outputs/<date>/log.html),
+            # same mechanism as the main generation; the file is created on the
+            # first write if it does not exist yet
+            for img in imgs:
+                d = [('', 'grid', 'GRID')]
+                d.append(('Prompt', 'prompt', prompt + ', ' + a_prompt))
+                d.append(('Negative Prompt', 'negative_prompt', n_prompt))
+                d.append(('IC-Light Model', 'iclight_model', mode))
+                d.append(('Background Source', 'bg_source', bg_source.value))
+                d.append(('Seed', 'seed', task_seed))
+                d.append(('Image Number', 'image_number', img_tag))
+                d.append(('Steps', 'steps', steps))
+                d.append(('Guidance Scale', 'guidance_scale', cfg))
+                if mode == 'fbc':
+                    d.append(('Background Image', 'background_image',
+                              'uploaded' if input_bg is not None
+                              else 'generated (ambient/gradient)'))
+                else:
+                    d.append(('Lowres Denoise', 'lowres_denoise', lowres_denoise))
+                d.append(('Highres Scale', 'highres_scale', highres_scale))
+                d.append(('Highres Denoise', 'highres_denoise', highres_denoise))
+                d.append(('Resolution', 'resolution', f'{img.shape[1]} x {img.shape[0]}'))
+                modules.private_logger.log(img, metadata=d, name_prefix=f'iclight_{mode}')
 
         def worker():
+            all_results = []
+            n = max(1, int(image_number))
             try:
-                if mode == 'fbc':
-                    res = process_fbc(input_fg, input_bg, prompt, int(image_width),
-                                      int(image_height), int(seed), int(steps),
-                                      a_prompt, n_prompt, float(cfg),
-                                      float(highres_scale), float(highres_denoise),
-                                      bg_source, preview_cb=preview_cb,
-                                      progress_cb=progress_cb)
-                else:
-                    res = process_fc(mode, input_fg, prompt, int(image_width),
-                                     int(image_height), int(seed), int(steps),
-                                     a_prompt, n_prompt, float(cfg),
-                                     float(highres_scale), float(highres_denoise),
-                                     float(lowres_denoise), bg_source,
-                                     preview_cb=preview_cb, progress_cb=progress_cb)
-                events.put(('done', res))
+                for i in range(n):
+                    # main-generation seeding: seed + i (wrapped at MAX_SEED)
+                    task_seed = (int(seed) + i) % (constants.MAX_SEED + 1)
+
+                    def progress_cb(frac, desc, _i=i, _n=n):
+                        events.put(('progress', (_i + frac) / _n,
+                                    f'image {_i + 1}/{_n}: {desc}'))
+
+                    def preview_cb(img):
+                        events.put(('preview', img))
+
+                    if mode == 'fbc':
+                        res = process_fbc(input_fg, input_bg, prompt, int(image_width),
+                                          int(image_height), task_seed, int(steps),
+                                          a_prompt, n_prompt, float(cfg),
+                                          float(highres_scale), float(highres_denoise),
+                                          bg_source, preview_cb=preview_cb,
+                                          progress_cb=progress_cb)
+                    else:
+                        res = process_fc(mode, input_fg, prompt, int(image_width),
+                                         int(image_height), task_seed, int(steps),
+                                         a_prompt, n_prompt, float(cfg),
+                                         float(highres_scale), float(highres_denoise),
+                                         float(lowres_denoise), bg_source,
+                                         preview_cb=preview_cb, progress_cb=progress_cb)
+
+                    if res is None:  # fbc: no background uploaded (warning already shown)
+                        break
+
+                    _log_results(res, task_seed, f'{i + 1} of {n}')
+                    all_results += res
+                events.put(('done', all_results))
             except torch.cuda.OutOfMemoryError:
                 events.put(('oom', None))
             except Exception as e:
@@ -1036,38 +1077,6 @@ def ic_light_ui():
                 finished = True
 
         if results is not None:
-            # Shared per-day log (outputs/<date>/log.html): the same mechanism
-            # as the main generation (modules.private_logger.log). The file is
-            # created on the first write if it does not exist yet.
-            d = [('', 'grid', 'GRID')]
-            d.append(('Prompt', 'prompt', prompt + ', ' + a_prompt))
-            d.append(('Negative Prompt', 'negative_prompt', n_prompt))
-            d.append(('IC-Light Model', 'iclight_model', mode))
-            d.append(('Background Source', 'bg_source', bg_source.value))
-            d.append(('Seed', 'seed', seed))
-            d.append(('Steps', 'steps', steps))
-            d.append(('Guidance Scale', 'guidance_scale', cfg))
-            if mode == 'fbc':
-                d.append(('Background Image', 'background_image',
-                          'uploaded' if input_bg is not None
-                          else 'generated (ambient/gradient)'))
-            else:
-                d.append(('Lowres Denoise', 'lowres_denoise', lowres_denoise))
-            d.append(('Highres Scale', 'highres_scale', highres_scale))
-            d.append(('Highres Denoise', 'highres_denoise', highres_denoise))
-
-            # log the GRID WALL like the main generation does (one entry per task)
-            H, W, C = results[0].shape
-            cols = float(len(results)) ** 0.5
-            cols = int(math.ceil(cols))
-            rows = int(math.ceil(float(len(results)) / cols))
-            wall = np.zeros(shape=(H * rows, W * cols, C), dtype=np.uint8)
-            for y in range(rows):
-                for x in range(cols):
-                    if y * cols + x < len(results):
-                        wall[y * H:y * H + H, x * W:x * W + W, :] = results[y * cols + x]
-            d.append(('Resolution', 'resolution', f'{wall.shape[1]} x {wall.shape[0]}'))
-            modules.private_logger.log(wall, metadata=d, name_prefix=f'iclight_{mode}')
             # finish (main-style): спрятать бар и окно, показать галерею
             yield gr.update(visible=False), \
                 gr.update(visible=False), \
@@ -1091,14 +1100,29 @@ def ic_light_ui():
     #           outputs=[progress_html, progress_window, output_gallery]) \
     #     .then(lambda: gr.update(interactive=True), outputs=relight_button, queue=False)
     def random_checked(r):
-        return gr.update(visible=not r)
+        return gr.update(visible=not r)  # main-gen behavior: Random hides the field
+
+    def refresh_seed(r, seed_string):
+        # main-generation behavior: with Random a fresh seed is picked per run
+        # and written back into the field (visible, reproducible, logged)
+        if r:
+            return random.randint(constants.MIN_SEED, constants.MAX_SEED)
+        try:
+            seed_value = int(seed_string)
+            if constants.MIN_SEED <= seed_value <= constants.MAX_SEED:
+                return seed_value
+        except ValueError:
+            pass
+        return random.randint(constants.MIN_SEED, constants.MAX_SEED)
+
     seed_random.change(random_checked, inputs=[seed_random], outputs=[seed],
-                                   queue=False, show_progress=False)
+                       queue=False, show_progress=False)
     relight_button.click(lambda: (gr.update(interactive=False),[]),outputs=[relight_button,output_gallery]) \
+        .then(refresh_seed, inputs=[seed_random, seed], outputs=seed) \
         .then(run_relight,
               inputs=[mode, input_fg, input_bg, prompt, image_width, image_height,
-                      seed, steps, a_prompt, n_prompt, cfg, lowres_denoise,
-                      highres_scale, highres_denoise, bg_source],
+                      seed, image_number, steps, a_prompt, n_prompt, cfg,
+                      lowres_denoise, highres_scale, highres_denoise, bg_source],
               outputs=[progress_html, progress_window, output_gallery]) \
         .then(lambda: (gr.update(interactive=True),gr.update(visible=True)),outputs=[relight_button,output_gallery]) \
-            
+        
