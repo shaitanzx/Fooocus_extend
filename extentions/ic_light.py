@@ -972,7 +972,7 @@ def ic_light_ui():
 
         input_fg = _run_rmbg(input_fg)  # IC-Light expects a cut-out foreground
 
-                events = queue_module.Queue()
+        events = queue_module.Queue()
 
         def _log_results(imgs, task_seed, img_tag):
             # per-image entries in the shared per-day log (outputs/<date>/log.html),
@@ -1125,4 +1125,3 @@ def ic_light_ui():
                       lowres_denoise, highres_scale, highres_denoise, bg_source],
               outputs=[progress_html, progress_window, output_gallery]) \
         .then(lambda: (gr.update(interactive=True),gr.update(visible=True)),outputs=[relight_button,output_gallery]) \
-        
