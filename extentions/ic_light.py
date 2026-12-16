@@ -21,6 +21,7 @@
 import gc
 import math
 import os
+import random
 import threading
 import queue as queue_module
 
@@ -43,6 +44,9 @@ from modules.model_loader import load_file_from_url
 import ldm_patched.modules.model_management as mm
 from extentions.tutorial import tutorial
 import modules.core as core
+import modules.html
+import modules.gradio_hijack as grh
+
 
 try:
     import psutil
@@ -803,10 +807,13 @@ def ic_light_ui():
             quick = gr.Dataset(samples=[[x] for x in QUICK_PROMPTS],
                                label='Lighting Quick List', components=[prompt])
             relight_button = gr.Button(value="Relight", variant='primary')
-            preview_image = gr.Image(label='Preview (denoising in progress)',
-                                     interactive=False, height=320)
-            status_text = gr.Textbox(label='IC-Light status', value='',
-                                     interactive=False, max_lines=1)
+            with gr.Row():
+                progress_window = grh.Image(label='Preview', show_label=False, visible=True,
+                                            height=380, elem_classes=['main_view'],
+                                            value=f'css/logo{random.randint(1, 5)}.png')
+            progress_html = gr.HTML(value=modules.html.make_progress_html(0, 'IC-Light is ready'),
+                                    visible=False, elem_id='ic-light-progress-bar',
+                                    elem_classes='progress-bar')
             with gr.Accordion("Advanced options", open=False):
                 with gr.Row():
                     image_width = gr.Slider(label="Image Width", minimum=256, maximum=1024,
@@ -866,18 +873,21 @@ def ic_light_ui():
     def run_relight(mode, input_fg, input_bg, prompt, image_width, image_height,
                     seed, steps, a_prompt, n_prompt, cfg, lowres_denoise,
                     highres_scale, highres_denoise, bg_source_index):
-        if input_fg is None:
-            gr.Warning('IC-Light: upload a foreground image first.')
-            return None, None, ''
+        # start (main-style): показать бар, очистить окно предпросмотра
+        yield gr.update(visible=True, value=modules.html.make_progress_html(1, 'Waiting for IC-Light task to start ...')), \
+            gr.update(visible=True, value=None), \
+            gr.update()
 
-        yield None, None, 'IC-Light: unloading Fooocus models ...'
         unload_fooocus_completely()
 
         mode = ['fc', 'fbc', 'fcon'][mode]
         sources = FBC_BG_SOURCES if mode == 'fbc' else FC_BG_SOURCES
         bg_source = sources[bg_source_index]
 
-        yield None, None, 'IC-Light: extracting foreground ...'
+        yield gr.update(visible=True, value=modules.html.make_progress_html(2, 'Extracting foreground ...')), \
+            gr.update(), \
+            gr.update()
+
         input_fg = _run_rmbg(input_fg)  # IC-Light expects a cut-out foreground
 
         events = queue_module.Queue()
@@ -913,39 +923,50 @@ def ic_light_ui():
         threading.Thread(target=worker, daemon=True).start()
 
         results = None
-        while True:
+        finished = False
+        while not finished:
             event = events.get()
-            kind = event[0]
-            if kind == 'progress':
+            flag = event[0]
+            if flag == 'progress':
                 _, frac, desc = event
-                yield gr.update(), gr.update(), f'IC-Light: {desc} ({frac * 100:.0f}%)'
-            elif kind == 'preview':
+                yield gr.update(visible=True, value=modules.html.make_progress_html(frac * 100, f'IC-Light: {desc}')), \
+                    gr.update(), \
+                    gr.update()
+            elif flag == 'preview':
                 _, img = event
-                yield img, gr.update(), gr.update()
-            elif kind == 'done':
+                yield gr.update(), \
+                    gr.update(value=img), \
+                    gr.update()
+            elif flag == 'done':
                 results = event[1]
-                break
-            elif kind == 'oom':
+                finished = True
+            elif flag == 'oom':
                 _free_pipes()
                 unload_fooocus_completely()
                 gr.Warning('IC-Light: out of VRAM. Reduce Image Width/Height '
                            'or Highres Scale.')
-                yield gr.update(), gr.update(), 'IC-Light: out of VRAM.'
-                break
-            elif kind == 'error':
+                yield gr.update(visible=True, value=modules.html.make_progress_html(100, 'IC-Light: out of VRAM')), \
+                    gr.update(), \
+                    gr.update()
+                finished = True
+            elif flag == 'error':
                 gr.Warning(f'IC-Light error: {event[1]}')
-                yield gr.update(), gr.update(), f'IC-Light error: {event[1]}'
-                break
+                yield gr.update(visible=True, value=modules.html.make_progress_html(100, f'IC-Light error: {event[1]}')), \
+                    gr.update(), \
+                    gr.update()
+                finished = True
 
         if results is not None:
-            yield gr.update(), gr.update(), 'IC-Light: saving ...'
             for img in results:
                 _, filename, _ = modules.util.generate_temp_filename(
                     folder=modules.config.path_outputs, extension='png',
                     name_prefix=f'iclight_{mode}')
                 os.makedirs(os.path.dirname(filename), exist_ok=True)
                 Image.fromarray(img).save(filename)
-            yield None, results, 'IC-Light: done ✓'
+            # finish (main-style): спрятать бар и окно, показать галерею
+            yield gr.update(visible=False), \
+                gr.update(visible=False), \
+                gr.update(visible=True, value=results)
 
     input_fg.upload(on_upload, inputs=input_fg, outputs=[image_width, image_height],
                     show_progress=False, queue=False)
@@ -962,5 +983,5 @@ def ic_light_ui():
               inputs=[mode, input_fg, input_bg, prompt, image_width, image_height,
                       seed, steps, a_prompt, n_prompt, cfg, lowres_denoise,
                       highres_scale, highres_denoise, bg_source],
-              outputs=[preview_image, output_gallery, status_text]) \
+              outputs=[progress_html, progress_window, output_gallery]) \
         .then(lambda: gr.update(interactive=True), outputs=relight_button, queue=False)
