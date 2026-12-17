@@ -697,6 +697,7 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
         ).images.to(vae.dtype) / vae.config.scaling_factor
 
     pixels = vae.decode(latents).sample
+    del latents
     pixels = _pytorch2numpy(pixels)
     if progress_cb is not None:
         progress_cb(0.50, 'decoding lowres ...')
@@ -712,6 +713,7 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
 
     pixels_t = _numpy2pytorch(pixels).to(device=vae.device, dtype=vae.dtype)
     latents = vae.encode(pixels_t).latent_dist.mode() * vae.config.scaling_factor
+    del pixels, pixels_t
     latents = latents.to(device=PIPES['t2i'].unet.device, dtype=PIPES['t2i'].unet.dtype)
 
     image_height, image_width = latents.shape[2] * 8, latents.shape[3] * 8
@@ -733,6 +735,7 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
 
     pixels = vae.decode(latents).sample
     results = _pytorch2numpy(pixels)
+    del pixels, latents, pixels_t, concat_conds, conds, unconds, fg
     if progress_cb is not None:
         progress_cb(1.0, 'saving ...')
 
@@ -795,6 +798,7 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
     ).images.to(vae.dtype) / vae.config.scaling_factor
 
     pixels = vae.decode(latents).sample
+    del latents
     pixels = _pytorch2numpy(pixels)
     if progress_cb is not None:
         progress_cb(0.85, 'decoding ...')
@@ -810,6 +814,7 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
 
     pixels_t = _numpy2pytorch(pixels).to(device=vae.device, dtype=vae.dtype)
     latents = vae.encode(pixels_t).latent_dist.mode() * vae.config.scaling_factor
+    del pixels, pixels_t
     latents = latents.to(device=PIPES['t2i'].unet.device, dtype=PIPES['t2i'].unet.dtype)
 
     image_height, image_width = latents.shape[2] * 8, latents.shape[3] * 8
@@ -832,6 +837,7 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
 
     pixels = vae.decode(latents).sample
     results = _pytorch2numpy(pixels)
+    del pixels, latents, pixels_t, concat_conds, conds, unconds, fg, bg
     if progress_cb is not None:
         progress_cb(1.0, 'saving ...')
 
