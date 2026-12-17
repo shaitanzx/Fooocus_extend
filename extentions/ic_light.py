@@ -1008,7 +1008,7 @@ def ic_light_ui():
 
         yield gr.update(visible=True, value=modules.html.make_progress_html(2, 'Extracting foreground ...')), \
             gr.update(), \
-            gr.update(),
+            gr.update(), \
             gr.update()
 
         input_fg = _run_rmbg(input_fg)  # IC-Light expects a cut-out foreground
@@ -1123,14 +1123,14 @@ def ic_light_ui():
                            'or Highres Scale.')
                 yield gr.update(visible=True, value=modules.html.make_progress_html(100, 'IC-Light: out of VRAM')), \
                     gr.update(), \
-                    gr.update(),
+                    gr.update(), \
                     gr.update()
                 finished = True
             elif flag == 'error':
                 gr.Warning(f'IC-Light error: {event[1]}')
                 yield gr.update(visible=True, value=modules.html.make_progress_html(100, f'IC-Light error: {event[1]}')), \
                     gr.update(), \
-                    gr.update(),
+                    gr.update(), \
                     gr.update()
                 finished = True
 
