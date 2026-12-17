@@ -974,8 +974,12 @@ def ic_light_ui():
         return (gr.update(value=max(256, min(1024, int(round(w * k / 64)) * 64))),
                 gr.update(value=max(256, min(1024, int(round(h * k / 64)) * 64))))
 
-    def quick_fill(x, y):
-        return ', '.join(y.split(', ')[:2] + [x[0]])
+    def quick_fill(y, evt: gr.SelectData):
+        selected = evt.value
+        if isinstance(selected, (list, tuple)):
+            selected = selected[0]
+
+        return ', '.join(y.split(', ')[:2] + [selected])
 
     def run_relight(
         mode, input_fg, input_bg, prompt, image_width, image_height,
@@ -1143,8 +1147,8 @@ def ic_light_ui():
 
     input_fg.upload(on_upload, inputs=input_fg, outputs=[image_width, image_height],
                     show_progress=False, queue=False)
-    quick.click(quick_fill, inputs=[quick, prompt], outputs=prompt,
-                show_progress=False, queue=False)
+    quick.select(quick_fill, inputs=prompt, outputs=prompt,
+                 show_progress=False, queue=False)
 
     mode.change(
         on_mode_change,
