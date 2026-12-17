@@ -843,15 +843,24 @@ def ic_light_ui():
     with gr.Row():
         tutorial('ic_light.md')
     with gr.Row():
-        progress_window = grh.Image(label='Preview', show_label=False, visible=True,
-                                            height=380, elem_classes=['main_view'],
-                                            value=f'css/logo{random.randint(1, 5)}.png')
-        output_gallery = gr.Gallery(height=380, object_fit='contain', label='Outputs',visible=False,elem_classes=['resizable_area', 'main_view', 'final_gallery', 'image_gallery'])
-
-    progress_html = gr.HTML(value=modules.html.make_progress_html(0, 'IC-Light is ready'),
-                                    visible=False, elem_id='ic-light-progress-bar',
-                                    elem_classes='progress-bar')
-
+        with gr.Column(scale=2):
+            with gr.Row():
+                progress_window = grh.Image(
+                    label='Preview', show_label=False, visible=True, height=380,
+                    elem_classes=['main_view'],
+                    value=f'css/logo{random.randint(1, 5)}.png')
+                progress_gallery = gr.Gallery(
+                    label='Finished Images', show_label=True, object_fit='contain',
+                    height=380, visible=False,
+                    elem_classes=['main_view', 'image_gallery'])
+            progress_html = gr.HTML(
+                value=modules.html.make_progress_html(0, 'IC-Light is ready'),
+                visible=False, elem_id='ic-light-progress-bar',
+                elem_classes='progress-bar')
+            output_gallery = gr.Gallery(
+                height=380, object_fit='contain', label='Outputs', visible=False,
+                elem_classes=['resizable_area', 'main_view', 'final_gallery',
+                              'image_gallery'])
 
     with gr.Row():
         with gr.Column(scale=17):
@@ -1059,6 +1068,7 @@ def ic_light_ui():
 
                     _log_results(res, task_seed, f'{i + 1} of {n}')
                     all_results += res
+                    events.put(('results', list(all_results)))
                 events.put(('done', all_results))
             except torch.cuda.OutOfMemoryError:
                 events.put(('oom', None))
@@ -1077,11 +1087,12 @@ def ic_light_ui():
                 yield gr.update(visible=True, value=modules.html.make_progress_html(frac * 100, f'IC-Light: {desc}')), \
                     gr.update(), \
                     gr.update()
-            elif flag == 'preview':
-                _, img = event
-                yield gr.update(), \
-                    gr.update(value=img), \
-                    gr.update()
+            elif flag == 'results':
+                _, images = event
+                yield gr.update(visible=True), \
+                    gr.update(visible=True), \
+                    gr.update(visible=True, value=images), \
+                    gr.update(visible=False)
             elif flag == 'done':
                 results = event[1]
                 finished = True
@@ -1158,5 +1169,10 @@ def ic_light_ui():
                     lowres_denoise, highres_scale, highres_denoise,
                     bg_source_fc, bg_source_fbc, bg_source_fcon,
                 ],
-              outputs=[progress_html, progress_window, output_gallery]) \
+              outputs=[
+                  progress_html,
+                  progress_window,
+                  progress_gallery,
+                  output_gallery,
+              ]) \
         .then(lambda: (gr.update(interactive=True),gr.update(visible=True)),outputs=[relight_button,output_gallery])
