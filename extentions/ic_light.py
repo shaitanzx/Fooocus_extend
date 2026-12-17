@@ -735,7 +735,7 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
 
     pixels = vae.decode(latents).sample
     results = _pytorch2numpy(pixels)
-    del pixels, latents, pixels_t, concat_conds, conds, unconds, fg
+    del pixels, latents, concat_conds, conds, unconds, fg
     if progress_cb is not None:
         progress_cb(1.0, 'saving ...')
 
@@ -837,7 +837,7 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
 
     pixels = vae.decode(latents).sample
     results = _pytorch2numpy(pixels)
-    del pixels, latents, pixels_t, concat_conds, conds, unconds, fg, bg
+    del pixels, latents, concat_conds, conds, unconds, fg, bg
     if progress_cb is not None:
         progress_cb(1.0, 'saving ...')
 
