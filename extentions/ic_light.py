@@ -848,7 +848,7 @@ def ic_light_ui():
                 progress_window = grh.Image(
                     label='Preview', show_label=False, visible=True, height=380,
                     elem_classes=['main_view'],
-                    value=f'css/logo{random.randint(1, 5)}.png')
+                    value=f'css/ic_light.png')
                 progress_gallery = gr.Gallery(
                     label='Finished Images', show_label=True, object_fit='contain',
                     height=380, visible=False,
@@ -984,9 +984,15 @@ def ic_light_ui():
         bg_source_fc_index, bg_source_fbc_index, bg_source_fcon_index,
     ):
         # start (main-style): показать бар, очистить окно предпросмотра
-        yield gr.update(visible=True, value=modules.html.make_progress_html(1, 'Waiting for IC-Light task to start ...')), \
+        yield gr.update(
+            visible=True,
+            value=modules.html.make_progress_html(
+                1, 'Waiting for IC-Light task to start ...'
+            ),
+        ), \
             gr.update(visible=True, value=None), \
-            gr.update()
+            gr.update(visible=False, value=None), \
+            gr.update(visible=False, value=None)
 
         unload_fooocus_completely()
 
@@ -1002,6 +1008,7 @@ def ic_light_ui():
 
         yield gr.update(visible=True, value=modules.html.make_progress_html(2, 'Extracting foreground ...')), \
             gr.update(), \
+            gr.update(),
             gr.update()
 
         input_fg = _run_rmbg(input_fg)  # IC-Light expects a cut-out foreground
@@ -1084,9 +1091,22 @@ def ic_light_ui():
             flag = event[0]
             if flag == 'progress':
                 _, frac, desc = event
-                yield gr.update(visible=True, value=modules.html.make_progress_html(frac * 100, f'IC-Light: {desc}')), \
+                yield gr.update(
+                    visible=True,
+                    value=modules.html.make_progress_html(
+                        frac * 100, f'IC-Light: {desc}'
+                    ),
+                ), \
                     gr.update(), \
-                    gr.update()
+                    gr.update(), \
+                    gr.update(visible=False)
+
+            elif flag == 'preview':
+                _, img = event
+                yield gr.update(), \
+                    gr.update(visible=True, value=img), \
+                    gr.update(), \
+                    gr.update(visible=False)
             elif flag == 'results':
                 _, images = event
                 yield gr.update(visible=True), \
@@ -1103,18 +1123,21 @@ def ic_light_ui():
                            'or Highres Scale.')
                 yield gr.update(visible=True, value=modules.html.make_progress_html(100, 'IC-Light: out of VRAM')), \
                     gr.update(), \
+                    gr.update(),
                     gr.update()
                 finished = True
             elif flag == 'error':
                 gr.Warning(f'IC-Light error: {event[1]}')
                 yield gr.update(visible=True, value=modules.html.make_progress_html(100, f'IC-Light error: {event[1]}')), \
                     gr.update(), \
+                    gr.update(),
                     gr.update()
                 finished = True
 
         if results is not None:
             # finish (main-style): спрятать бар и окно, показать галерею
             yield gr.update(visible=False), \
+                gr.update(visible=False), \
                 gr.update(visible=False), \
                 gr.update(visible=True, value=results)
 
