@@ -979,7 +979,7 @@ def ic_light_ui():
         if isinstance(selected, (list, tuple)):
             selected = selected[0]
 
-        return ', '.join(y.split(', ')[:2] + [selected])
+        return f'{y}, {selected}' if y.strip() else selected
 
     def run_relight(
         mode, input_fg, input_bg, prompt, image_width, image_height,
