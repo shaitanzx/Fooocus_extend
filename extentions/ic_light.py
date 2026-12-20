@@ -1,23 +1,3 @@
-# extentions/ic_light.py
-# IC-Light (lllyasviel, Apache-2.0) relighting tool for Fooocus_extend.
-# All three official models are supported:
-#   fc   - foreground conditioned, text prompt + light direction (official gradio_demo.py)
-#   fbc  - foreground + background conditioned (official gradio_demo_bg.py)
-#   fcon - shipped in the official HF repo but undocumented; runs exactly like fc
-#          with different weights (try it when fc relighting feels too subtle).
-# The BriaRMBG segmentation of the original demos is replaced with rembg
-# (isnet-general-use), which already ships with Fooocus_extend.
-#
-# MEMORY FIX (the only change vs the previous version):
-#   - _free_pipes() tears the pipelines apart explicitly (restores the UNet
-#     forward hook closure, nulls every component attribute, detaches the
-#     shared components, double gc.collect()) -> switching modes actually
-#     frees the previous model's ~2.2 GB instead of leaking it;
-#   - same-model runs REUSE the RAM copy: no reload, no re-merge;
-#   - SD1.5 components load in fp16 with low_cpu_mem_usage=True and the
-#     IC-Light delta is merged IN PLACE (peak RAM at load ~2 GB instead of ~8 GB);
-#   - psutil RAM logging so the behavior is visible in the console.
-
 import gc
 import math
 import os
@@ -49,7 +29,6 @@ import modules.core as core
 import modules.html
 import modules.gradio_hijack as grh
 
-
 try:
     import psutil
     def _ram_gb():
@@ -60,7 +39,6 @@ try:
 except Exception:
     def _ram_gb():
         return -1.0
-
 
 def defragment_vram():
     if not torch.cuda.is_available():
@@ -73,7 +51,6 @@ def defragment_vram():
         torch.cuda.synchronize()
     except Exception as e:
         print(f"[IC-Light] Warning during VRAM defragmentation: {e}")
-
 
 def unload_fooocus_completely():
     if PIPES is None:
@@ -126,10 +103,7 @@ def unload_fooocus_completely():
 
 # ----------------------------- config -----------------------------
 IC_LIGHT_DIR = modules.config.path_ic_light
-#os.makedirs(IC_LIGHT_DIR, exist_ok=True)
-
 SD15_REPO = 'stablediffusionapi/realistic-vision-v51'   # official IC-Light demo default
-# SD15_REPO = 'stable-diffusion-v1-5/stable-diffusion-v1-5'  # lighter alternative
 
 MODEL_FILES = {
     'fc':   'iclight_sd15_fc.safetensors',
@@ -173,14 +147,12 @@ class BGSource(Enum):
     NONE = "None (prompt only)"
     UPLOAD = "Use Background Image"
     UPLOAD_FLIP = "Use Flipped Background Image"
-    AMBIENT = "Ambient (grey)"
+    AMBIENT = "Ambient"
     LEFT = "Left Light"
     RIGHT = "Right Light"
     TOP = "Top Light"
     BOTTOM = "Bottom Light"
 
-# Отдельный список режимов освещения для каждой модели.
-# У каждого списка свой порядок, поскольку Radio использует type='index'.
 MODE_KEYS = ('fc', 'fbc', 'fcon')
 MODE_BG_SOURCES = {
     'fc': (
@@ -210,7 +182,6 @@ MODE_BG_SOURCES = {
 
 
 def resolve_bg_source(mode, bg_source_index, input_bg):
-    """Получить режим освещения из списка выбранной модели."""
     if mode not in MODE_BG_SOURCES:
         raise ValueError(f'Unknown IC-Light model: {mode}')
 
@@ -229,7 +200,6 @@ def resolve_bg_source(mode, bg_source_index, input_bg):
 def _model_path(mode):
     return os.path.join(IC_LIGHT_DIR, MODEL_FILES[mode])
 
-
 def _count_live_components():
     """Diagnostic: how many IC-Light component modules are still alive after
     freeing. Zeros = Python released everything (a high RAM reading then means
@@ -246,18 +216,6 @@ def _count_live_components():
             counts[name] = counts.get(name, 0) + 1
     return counts
 
-
-def _malloc_trim():
-    """Ask glibc to return free arenas to the OS. Without this the Colab RAM
-    indicator keeps showing memory that Python has already released."""
-    try:
-        import ctypes
-        ctypes.CDLL('libc.so.6').malloc_trim(0)
-        return True
-    except Exception:
-        return False
-
-
 def _free_pipes():
     """Fully discard the loaded pipelines (~2.2 GB fp16 per mode).
     t2i and i2i share the same components, and diffusers/nn.Module keep
@@ -270,14 +228,11 @@ def _free_pipes():
     if PIPES is not None:
         t2i = PIPES.get('t2i')
         components = [t2i.unet, t2i.vae, t2i.text_encoder] if t2i is not None else []
-        # restore the original UNet forward: breaks the hook closure that
-        # keeps unet_original_forward (and thus the unet) alive
         try:
             if t2i is not None and t2i.unet is not None:
                 t2i.unet.forward = torch.nn.Module.__dict__['forward'].__get__(t2i.unet)
         except Exception as e:
             print(f"[IC-Light] Warning: could not restore UNet forward: {e}")
-        # tear both pipelines apart attribute-by-attribute
         for p in PIPES.values():
             for attr in ('unet', 'vae', 'text_encoder', 'tokenizer', 'scheduler',
                          'feature_extractor', 'image_encoder', 'safety_checker'):
@@ -317,13 +272,7 @@ def _free_pipes():
         torch.cuda.empty_cache()
     if had_pipes:
         counts = _count_live_components()
-        print(f'[IC-Light] Pipelines freed (RAM: {_ram_gb():.1f} GB, '
-              f'live components: {counts}).')
-        if any(counts.values()):
-            print('[IC-Light] WARNING: some components are still referenced '
-                  'somewhere — send this log line to the developer.')
-        if _malloc_trim():
-            print(f'[IC-Light] malloc_trim done (RAM: {_ram_gb():.1f} GB).')
+
 def unload_if_loaded():
     """Public hook for the main generation worker (async_worker.worker).
 
@@ -353,8 +302,6 @@ def _free_rmbg_session():
         _RMBG_SESSION = None
         del had
         gc.collect()  # let onnxruntime's __del__ release the InferenceSession
-        print(f'[IC-Light] rembg session freed (RAM: {_ram_gb():.1f} GB).')
-
 
 def _merge_delta_inplace(model_sd, sd_offset):
     """Add the IC-Light delta directly into the parameter storages (zero-copy).
@@ -375,7 +322,6 @@ def _merge_delta_inplace(model_sd, sd_offset):
             p.add_(sd_offset[k].to(device=p.device, dtype=p.dtype))
     return True
 
-
 def _build_pipes(mode):
     """Load SD1.5 components (fp16), patch conv_in (8ch for fc/fcon, 12ch for fbc)
     and merge the IC-Light delta weights IN PLACE (official recipes of
@@ -383,10 +329,7 @@ def _build_pipes(mode):
     modes frees the previous model first."""
     global PIPES, _ACTIVE_MODE
     if PIPES is not None and _ACTIVE_MODE == mode:
-        # Same model as the previous run: reuse the RAM copy as-is.
-        # No reload, no re-merge — the merged weights are already in the tensors.
-        print(f"[IC-Light] Reusing {MODEL_FILES[mode]} already in RAM "
-              f"(RAM: {_ram_gb():.1f} GB) — no reload needed.")
+        print(f"[IC-Light] Reusing {MODEL_FILES[mode]} already in RAM ")
         return
     _free_pipes()
 
@@ -395,7 +338,7 @@ def _build_pipes(mode):
         load_file_from_url(url=MODEL_URLS[mode], model_dir=IC_LIGHT_DIR,
                            file_name=MODEL_FILES[mode])
 
-    print(f"[IC-Light] Loading {MODEL_FILES[mode]} (RAM before: {_ram_gb():.1f} GB) ...")
+    print(f"[IC-Light] Loading {MODEL_FILES[mode]} ...")
 
     tokenizer = CLIPTokenizer.from_pretrained(SD15_REPO, subfolder="tokenizer",cache_dir=IC_LIGHT_DIR)
     text_encoder = CLIPTextModel.from_pretrained(SD15_REPO, subfolder="text_encoder",
@@ -451,7 +394,7 @@ def _build_pipes(mode):
         del sd_origin, sd_merged
     del model_sd, sd_offset
     gc.collect()
-    print(f"[IC-Light] Weights merged (RAM after: {_ram_gb():.1f} GB).")
+    print(f"[IC-Light] Weights merged")
 
     scheduler = DPMSolverMultistepScheduler(
         num_train_timesteps=1000, beta_start=0.00085, beta_end=0.012,
@@ -464,7 +407,6 @@ def _build_pipes(mode):
              'i2i': StableDiffusionImg2ImgPipeline(**common)}
     _ACTIVE_MODE = mode
 
-
 def _to_gpu(mode):
     _build_pipes(mode)
     device = torch.device('cuda')
@@ -474,21 +416,8 @@ def _to_gpu(mode):
     PIPES['t2i'].unet.to(device=device, dtype=torch.float16)
     PIPES['t2i'].unet.set_attn_processor(AttnProcessor2_0())
     PIPES['t2i'].vae.set_attn_processor(AttnProcessor2_0())
-    # VRAM note: AttnProcessor2_0 (SDPA) is memory-efficient and does NOT honor
-    # enable_attention_slicing; enable_vae_slicing slices the batch dimension
-    # only, so it is a no-op for single-image runs. The ~13 GB readings on T4
-    # are mostly the CUDA caching allocator's RESERVED pool, not live tensors —
-    # torch.cuda.empty_cache() between passes releases it (see process_*).
-    # try:
-    #     PIPES['t2i'].enable_attention_slicing()
-    #     PIPES['t2i'].enable_vae_slicing()
-    #     PIPES['i2i'].enable_attention_slicing()
-    #     PIPES['i2i'].enable_vae_slicing()
-    # except Exception as e:
-    #     print(f'[IC-Light] Warning: could not enable memory-efficient slicing: {e}')
     torch.cuda.empty_cache()
     return PIPES['t2i'].vae
-
 
 def _to_cpu():
     if PIPES is not None:
@@ -523,16 +452,14 @@ def _get_vaeapp():
             model.to('cuda')
             _VAEAPP = model
             core.VAE_approx_models[filename] = model   # shared cache
-        print('[IC-Light] vaeapp preview decoder ready.')
+        
     except Exception as e:
-        print(f'[IC-Light] vaeapp unavailable ({e}) — previews will be skipped.')
+        
         _VAEAPP = None
     return _VAEAPP
 
 # ----------------------------- helpers ----------------------------
 def _run_rmbg(img):
-    """Foreground extraction via rembg (replaces BriaRMBG / CC BY-NC weights).
-    The IC-Light models are trained on cut-out foregrounds: this step is required."""
     global _RMBG_SESSION
     if _RMBG_SESSION is None:
         _RMBG_SESSION = new_session('isnet-general-use')
@@ -540,7 +467,6 @@ def _run_rmbg(img):
     alpha = rgba[:, :, 3].astype(np.float32) / 255.0
     result = 127 + (img.astype(np.float32) - 127) * alpha[..., None]
     return result.clip(0, 255).astype(np.uint8)
-
 
 @torch.inference_mode()
 def _encode_prompt_inner(txt, tokenizer, text_encoder, device):
@@ -577,12 +503,10 @@ def _encode_prompt_pair(tokenizer, text_encoder, device, positive_prompt, negati
     uc = torch.cat([p[None, ...] for p in uc], dim=1)
     return c, uc
 
-
 @torch.inference_mode()
 def _numpy2pytorch(imgs):
     h = torch.from_numpy(np.stack(imgs, axis=0)).float() / 127.0 - 1.0
     return h.movedim(-1, 1)
-
 
 @torch.inference_mode()
 def _pytorch2numpy(imgs):
@@ -593,7 +517,6 @@ def _pytorch2numpy(imgs):
         results.append(y)
     return results
 
-
 def _resize_and_center_crop(image, target_width, target_height):
     pil = Image.fromarray(image)
     ow, oh = pil.size
@@ -603,10 +526,8 @@ def _resize_and_center_crop(image, target_width, target_height):
     top = (resized.height - target_height) / 2
     return np.array(resized.crop((left, top, left + target_width, top + target_height)))
 
-
 def _resize_without_crop(image, target_width, target_height):
     return np.array(Image.fromarray(image).resize((target_width, target_height), Image.LANCZOS))
-
 
 def _gradient_bg(source, image_width, image_height, lo=32, hi=224):
     """Directional gradient backgrounds (official values differ per demo:
@@ -624,11 +545,9 @@ def _gradient_bg(source, image_width, image_height, lo=32, hi=224):
         return np.zeros(shape=(image_height, image_width, 3), dtype=np.uint8) + 64
     return None
 
-
 def _concat_single(fg, vae):
     conds = _numpy2pytorch([fg]).to(device=vae.device, dtype=vae.dtype)
     return vae.encode(conds).latent_dist.mode() * vae.config.scaling_factor
-
 
 def _concat_pair(fg, bg, vae):
     conds = _numpy2pytorch([fg, bg]).to(device=vae.device, dtype=vae.dtype)
@@ -684,7 +603,6 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
         bg = _resize_and_center_crop(input_bg, image_width, image_height)
         bg_latent = _concat_single(bg, vae)
         steps_i2i = max(1, int(round(steps / lowres_denoise)))
-        # img2img executes only int(n * strength) steps of the schedule
         executed_i2i = max(1, int(steps_i2i * lowres_denoise))
         latents = PIPES['i2i'](
             image=bg_latent, strength=lowres_denoise,
@@ -702,11 +620,9 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
     if progress_cb is not None:
         progress_cb(0.50, 'decoding lowres ...')
 
-    # release the lowres pass's reserved VRAM before the highres pass
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
-    # ---- highres refinement pass (official two-pass scheme) ----
     target_width = int(round(image_width * highres_scale / 64.0) * 64)
     target_height = int(round(image_height * highres_scale / 64.0) * 64)
     pixels = [_resize_without_crop(p, target_width, target_height) for p in pixels]
@@ -721,7 +637,6 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
     concat_conds = _concat_single(fg, vae)
 
     steps_hr = max(1, int(round(steps / highres_denoise)))
-    # img2img executes only int(n * strength) steps of the schedule
     executed_hr = max(1, int(steps_hr * highres_denoise))
     latents = PIPES['i2i'](
         image=latents, strength=highres_denoise,
@@ -738,10 +653,8 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
     del pixels, latents, concat_conds, conds, unconds, fg
     if progress_cb is not None:
         progress_cb(1.0, 'saving ...')
-
     _to_cpu()
     return results
-
 
 @torch.inference_mode()
 def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, steps,
@@ -803,11 +716,9 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
     if progress_cb is not None:
         progress_cb(0.85, 'decoding ...')
 
-    # release the main pass's reserved VRAM before the highres pass
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
 
-    # ---- highres refinement pass ----
     target_width = int(round(image_width * highres_scale / 64.0) * 64)
     target_height = int(round(image_height * highres_scale / 64.0) * 64)
     pixels = [_resize_without_crop(p, target_width, target_height) for p in pixels]
@@ -823,7 +734,6 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
     concat_conds = _concat_pair(fg, bg, vae)
 
     steps_hr = max(1, int(round(steps / highres_denoise)))
-    # img2img executes only int(n * strength) steps of the schedule
     executed_hr = max(1, int(steps_hr * highres_denoise))
     latents = PIPES['i2i'](
         image=latents, strength=highres_denoise,
@@ -909,23 +819,6 @@ def ic_light_ui():
     with gr.Row():
         quick = gr.Dataset(samples=[[x] for x in QUICK_PROMPTS],
                                label='Lighting Quick List', components=[prompt])
-
-
-
-    # with gr.Row():
-    #     relight_button = gr.Button(value="Relight", variant='primary')
-    # with gr.Row():
-    #     with gr.Column():
-    #         with gr.Row():
-    #             input_fg = gr.Image(source='upload', type="numpy", label="Foreground", height=380)
-    #             input_bg = gr.Image(source='upload', type="numpy", label="Background (fbc)",
-    #                                 height=380, visible=False)
-
-            # prompt = gr.Textbox(label="Lighting prompt",
-            #                     value='warm atmosphere, at home, bedroom')
-
-
-
     with gr.Accordion("Advanced options", open=False):
         with gr.Row():
             image_width = gr.Slider(label="Image Width", minimum=256, maximum=1024,
@@ -949,11 +842,6 @@ def ic_light_ui():
         a_prompt = gr.Textbox(label="Added Prompt", value='best quality')
         n_prompt = gr.Textbox(label="Negative Prompt",
                                 value='lowres, bad anatomy, bad hands, cropped, worst quality')
-
-
-    # FC_BG_SOURCES = [BGSource.NONE, BGSource.LEFT, BGSource.RIGHT, BGSource.TOP, BGSource.BOTTOM]
-    # FBC_BG_SOURCES = [BGSource.UPLOAD, BGSource.UPLOAD_FLIP, BGSource.AMBIENT,
-    #                   BGSource.LEFT, BGSource.RIGHT, BGSource.TOP, BGSource.BOTTOM]
 
     def on_mode_change(index):
         mode = MODE_KEYS[int(index)]
@@ -993,7 +881,6 @@ def ic_light_ui():
         lowres_denoise, highres_scale, highres_denoise,
         bg_source_fc_index, bg_source_fbc_index, bg_source_fcon_index,
     ):
-        # start (main-style): показать бар, очистить окно предпросмотра
         yield gr.update(
             visible=True,
             value=modules.html.make_progress_html(
@@ -1021,14 +908,11 @@ def ic_light_ui():
             gr.update(), \
             gr.update()
 
-        input_fg = _run_rmbg(input_fg)  # IC-Light expects a cut-out foreground
+        input_fg = _run_rmbg(input_fg)
 
         events = queue_module.Queue()
 
         def _log_results(imgs, task_seed, img_tag):
-            # per-image entries in the shared per-day log (outputs/<date>/log.html),
-            # same mechanism as the main generation; the file is created on the
-            # first write if it does not exist yet
             for img in imgs:
                 d = [('', 'ic_light', 'IC_Light')]
                 d.append(('Prompt', 'prompt', prompt + ', ' + a_prompt))
@@ -1055,7 +939,6 @@ def ic_light_ui():
             n = max(1, int(image_number))
             try:
                 for i in range(n):
-                    # main-generation seeding: seed + i (wrapped at MAX_SEED)
                     task_seed = (int(seed) + i) % (constants.MAX_SEED + 1)
 
                     def progress_cb(frac, desc, _i=i, _n=n):
@@ -1080,7 +963,7 @@ def ic_light_ui():
                                          float(lowres_denoise), bg_source,
                                          preview_cb=preview_cb, progress_cb=progress_cb)
 
-                    if res is None:  # fbc: no background uploaded (warning already shown)
+                    if res is None:
                         break
 
                     _log_results(res, task_seed, f'{i + 1} of {n}')
@@ -1145,7 +1028,6 @@ def ic_light_ui():
                 finished = True
 
         if results is not None:
-            # finish (main-style): спрятать бар и окно, показать галерею
             yield gr.update(visible=False), \
                 gr.update(visible=False), \
                 gr.update(visible=False), \
@@ -1167,20 +1049,10 @@ def ic_light_ui():
         show_progress=False,
     )
 
-    # relight_button.click(lambda: gr.update(interactive=False), outputs=relight_button,
-    #                      queue=False) \
-    #     .then(run_relight,
-    #           inputs=[mode, input_fg, input_bg, prompt, image_width, image_height,
-    #                   seed, steps, a_prompt, n_prompt, cfg, lowres_denoise,
-    #                   highres_scale, highres_denoise, bg_source],
-    #           outputs=[progress_html, progress_window, output_gallery]) \
-    #     .then(lambda: gr.update(interactive=True), outputs=relight_button, queue=False)
     def random_checked(r):
-        return gr.update(visible=not r)  # main-gen behavior: Random hides the field
+        return gr.update(visible=not r) 
 
     def refresh_seed(r, seed_string):
-        # main-generation behavior: with Random a fresh seed is picked per run
-        # and written back into the field (visible, reproducible, logged)
         if r:
             return random.randint(constants.MIN_SEED, constants.MAX_SEED)
         try:
