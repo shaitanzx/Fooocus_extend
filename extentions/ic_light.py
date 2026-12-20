@@ -842,7 +842,8 @@ def ic_light_ui():
         a_prompt = gr.Textbox(label="Added Prompt", value='best quality')
         n_prompt = gr.Textbox(label="Negative Prompt",
                                 value='lowres, bad anatomy, bad hands, cropped, worst quality')
-
+    with gr.Row():
+        gr.HTML('* \"Powered by lllyasviel. <a href="https://github.com/lllyasviel/ic-light" target="_blank">\U0001F4D4 Document</a>')
     def on_mode_change(index):
         mode = MODE_KEYS[int(index)]
         is_fbc = mode == 'fbc'
