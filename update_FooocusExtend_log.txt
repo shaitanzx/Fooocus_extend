@@ -1,5 +1,7 @@
-1. Bug Fix double tr
-2. Add locat translator
+v9.4.2
+ 1. Some bugs fix
+ 2. Add locat translator
+ 3. Add IC-Light
 
 
 v9.4.1
