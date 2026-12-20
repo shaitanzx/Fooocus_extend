@@ -32,6 +32,7 @@ Let's look at everything in order.
    - Roller - module for rolling images
    - OpenPoseEditor
    - Logo - overlaying a logo/watermark on an image
+   - IC-Light - image relighting module (new lighting from a prompt, background image or light direction)
    - Photopea
 6. Select the resolution and aspect ratio of the generated image
 7. Wildcard
@@ -455,6 +456,17 @@ Offset X (%) - offset of the underlying row relative to the above row along the 
 
 Offset Y (%) - offset of the underlying row relative to the above row along the Y axis, as a percentage of the width of one watermark element
 
+**IC-Light** 
+
+<img width="750" height="1291" alt="image" src="https://github.com/user-attachments/assets/c35724a9-c47a-436f-a0c2-a9193f16d8fa" />
+
+IC-Light re-lights the subject of an image: the foreground is preserved, while the lighting and shadows on it are recalculated to match a new environment. The module uses the official IC-Light models (SD1.5-based) and offers three recipes:
+
+fc and fcon - the new background and lighting are created from the text prompt
+fbc - the background acts as a condition: upload your own background image (with optional horizontal mirroring) or use a generated one
+Generated backgrounds in fbc: Ambient - a solid plane of the color taken from the Background Color picker; Left/Right/Top/Bottom Light - a directional gradient tinted with that color. The default #404040 reproduces the official IC-Light grey; any other color shifts the background and the relighting into the chosen tone. Generation parameters, including the background source and color, are saved in the image metadata.
+
+A detailed guide to all parameters is in extentions/ic_light.md
 
 **Photopea** - a free online analogue of Photoshop
 
@@ -671,8 +683,9 @@ All suggestions and questions can be voiced in the [Telegram-group](https://t.me
 ***Change log***
 
 v9.4.2
-1. Add local translate model in Promp Translate
-2. Style strength in fast modes (Guidance)
+ 1. Some bugs fix
+ 2. Add locat translator
+ 3. Add IC-Light
 
 v9.4.1
  1. Google Colab script update for FooocusExtend and Fooocus (original)
