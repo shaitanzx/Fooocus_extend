@@ -780,7 +780,7 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
                        'Background Source.')
             return None
     else:
-        input_bg = _gradient_bg(bg_source, image_width, image_height, bg_color, lo=32, hi=224)
+        input_bg = _gradient_bg(bg_source, image_width, image_height, lo=32, hi=224, bg_color=bg_color)
 
     rng = torch.Generator(device=device).manual_seed(int(seed))
 
