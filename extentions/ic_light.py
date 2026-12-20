@@ -608,20 +608,39 @@ def _resize_without_crop(image, target_width, target_height):
     return np.array(Image.fromarray(image).resize((target_width, target_height), Image.LANCZOS))
 
 
-def _gradient_bg(source, image_width, image_height, lo=32, hi=224):
+def _parse_hex_color(color, default=(64, 64, 64)):
+    """'#RRGGBB' (ColorPicker) -> (r, g, b). Invalid input falls back to the
+    official IC-Light grey 64 (the value the old hard-coded Ambient used)."""
+    if not isinstance(color, str) or not color.strip():
+        return default
+    s = color.strip().lstrip('#')
+    if len(s) == 3:  # '#fff' shorthand -> '#ffffff'
+        s = ''.join(ch * 2 for ch in s)
+    if len(s) != 6 or any(ch not in '0123456789abcdefABCDEF' for ch in s):
+        return default
+    return tuple(int(s[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _gradient_bg(source, image_width, image_height, lo=32, hi=224, bg_color='#404040'):
     """Directional gradient backgrounds (official values differ per demo:
-    fc/fcon use 255/0, fbc uses 224/32)."""
+    fc/fcon use 255/0, fbc uses 224/32). Both the Ambient plane and the
+    directional gradients are tinted with bg_color: the gradient endpoints
+    are color * lo/64 and color * hi/64, so the default #404040 (grey 64)
+    reproduces the official values exactly (32..224 for fbc, 0..255 for fc)."""
+    r, g, b = _parse_hex_color(bg_color)
+    color = np.array([r, g, b], dtype=np.float32) / 64.0   # scale vs official grey
     if source in (BGSource.LEFT, BGSource.RIGHT, BGSource.TOP, BGSource.BOTTOM):
         a, b = (hi, lo) if source in (BGSource.LEFT, BGSource.TOP) else (lo, hi)
         if source in (BGSource.LEFT, BGSource.RIGHT):
-            g = np.linspace(a, b, image_width)
-            image = np.tile(g, (image_height, 1))
+            ramp = np.tile(np.linspace(a, b, image_width), (image_height, 1))
         else:
-            g = np.linspace(a, b, image_height)[:, None]
-            image = np.tile(g, (1, image_width))
-        return np.stack((image,) * 3, axis=-1).astype(np.uint8)
+            ramp = np.tile(np.linspace(a, b, image_height)[:, None], (1, image_width))
+        image = ramp[..., None] * color[None, None, :]     # (H, W) -> (H, W, 3)
+        return image.clip(0, 255).astype(np.uint8)
     if source == BGSource.AMBIENT:
-        return np.zeros(shape=(image_height, image_width, 3), dtype=np.uint8) + 64
+        plane = np.zeros(shape=(image_height, image_width, 3), dtype=np.uint8)
+        plane[..., 0], plane[..., 1], plane[..., 2] = r, g, b
+        return plane
     return None
 
 
@@ -746,7 +765,7 @@ def process_fc(mode, input_fg, prompt, image_width, image_height, seed, steps,
 @torch.inference_mode()
 def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, steps,
                 a_prompt, n_prompt, cfg, highres_scale, highres_denoise, bg_source,
-                preview_cb=None, progress_cb=None):
+                bg_color='#404040',preview_cb=None, progress_cb=None):
     """fbc pipeline: official gradio_demo_bg.py recipe.
     The background is a CONDITION (not an initial latent): the main pass is t2i."""
     device = torch.device('cuda')
@@ -761,7 +780,7 @@ def process_fbc(input_fg, input_bg, prompt, image_width, image_height, seed, ste
                        'Background Source.')
             return None
     else:
-        input_bg = _gradient_bg(bg_source, image_width, image_height, lo=32, hi=224)
+        input_bg = _gradient_bg(bg_source, image_width, image_height, bg_color, lo=32, hi=224)
 
     rng = torch.Generator(device=device).manual_seed(int(seed))
 
@@ -949,7 +968,10 @@ def ic_light_ui():
         a_prompt = gr.Textbox(label="Added Prompt", value='best quality')
         n_prompt = gr.Textbox(label="Negative Prompt",
                                 value='lowres, bad anatomy, bad hands, cropped, worst quality')
-
+        bg_color = gr.ColorPicker(
+            label='Background Color (fbc)', value='#404040',
+            info='Tint for the Ambient plane and the directional gradients; '
+                '#404040 is the official grey. Applies to fbc only.')
 
     # FC_BG_SOURCES = [BGSource.NONE, BGSource.LEFT, BGSource.RIGHT, BGSource.TOP, BGSource.BOTTOM]
     # FBC_BG_SOURCES = [BGSource.UPLOAD, BGSource.UPLOAD_FLIP, BGSource.AMBIENT,
@@ -991,7 +1013,7 @@ def ic_light_ui():
         mode, input_fg, input_bg, prompt, image_width, image_height,
         seed, image_number, steps, a_prompt, n_prompt, cfg,
         lowres_denoise, highres_scale, highres_denoise,
-        bg_source_fc_index, bg_source_fbc_index, bg_source_fcon_index,
+        bg_source_fc_index, bg_source_fbc_index, bg_source_fcon_index,bg_color
     ):
         # start (main-style): показать бар, очистить окно предпросмотра
         yield gr.update(
@@ -1070,8 +1092,8 @@ def ic_light_ui():
                                           int(image_height), task_seed, int(steps),
                                           a_prompt, n_prompt, float(cfg),
                                           float(highres_scale), float(highres_denoise),
-                                          bg_source, preview_cb=preview_cb,
-                                          progress_cb=progress_cb)
+                                          bg_source, bg_color, preview_cb=preview_cb,
+                                          progress_cb=progress_cb,)
                     else:
                         res = process_fc(mode, input_fg, prompt, int(image_width),
                                          int(image_height), task_seed, int(steps),
@@ -1200,7 +1222,7 @@ def ic_light_ui():
                     mode, input_fg, input_bg, prompt, image_width, image_height,
                     seed, image_number, steps, a_prompt, n_prompt, cfg,
                     lowres_denoise, highres_scale, highres_denoise,
-                    bg_source_fc, bg_source_fbc, bg_source_fcon,
+                    bg_source_fc, bg_source_fbc, bg_source_fcon,bg_color
                 ],
               outputs=[
                   progress_html,
