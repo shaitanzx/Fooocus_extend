@@ -8,7 +8,7 @@ Let's look at everything in order.
 2. Native support SD1.5 models
 3. Modules running during generation
    - OneButtonPrompt - prompt generator with many settings
-   - Prompt Translate
+   - Prompt Translate - online and offline translater of prompt
    - PhotoMaker - generating images with a reference face (only SDXL)
    - InstantID - generating images with a reference face (NATIVE FOOOCUS SUPPORT) (only SDXL)
    - FaceEnhancer - face enhancer, face replacementsand upscale in the generated image
@@ -32,6 +32,7 @@ Let's look at everything in order.
    - Roller - module for rolling images
    - OpenPoseEditor
    - Logo - overlaying a logo/watermark on an image
+   - IC-Light - image relighting module (new lighting from a prompt, background image or light direction)
    - Photopea
 6. Select the resolution and aspect ratio of the generated image
 7. Wildcard
@@ -60,6 +61,7 @@ Let's look at everything in order.
 30. Resolution mode in Outpaint
 31. A background image has been added to the window displaying the generated mask in the SAM model.
 32. Add Filtres extention
+33. Style strength in fast modes (Guidance)
 
 **Launch**. If you will run it on a local machine, you can safely skip this item.
    
@@ -110,8 +112,7 @@ In this tab you can select the hint syntax for different generation models, the 
 This is where you can control the generation of negative prompts
 
 **Prompt Translate**
-![image](https://github.com/user-attachments/assets/6ddff3b1-5e98-43d4-b102-b61176c40c84)
-
+<img width="1175" height="286" alt="image" src="https://github.com/user-attachments/assets/fe137bc2-353a-4226-aed7-a08096467b61" />
 
 Allows to translate both positive and negative prompts from any language into English, both before generation and directly during generation.
 
@@ -455,6 +456,17 @@ Offset X (%) - offset of the underlying row relative to the above row along the 
 
 Offset Y (%) - offset of the underlying row relative to the above row along the Y axis, as a percentage of the width of one watermark element
 
+**IC-Light** 
+
+<img width="750" height="1291" alt="image" src="https://github.com/user-attachments/assets/c35724a9-c47a-436f-a0c2-a9193f16d8fa" />
+
+IC-Light re-lights the subject of an image: the foreground is preserved, while the lighting and shadows on it are recalculated to match a new environment. The module uses the official IC-Light models (SD1.5-based) and offers three recipes:
+
+fc and fcon - the new background and lighting are created from the text prompt
+fbc - the background acts as a condition: upload your own background image (with optional horizontal mirroring) or use a generated one
+Generated backgrounds in fbc: Ambient - a solid plane of the color taken from the Background Color picker; Left/Right/Top/Bottom Light - a directional gradient tinted with that color. The default #404040 reproduces the official IC-Light grey; any other color shifts the background and the relighting into the chosen tone. Generation parameters, including the background source and color, are saved in the image metadata.
+
+A detailed guide to all parameters is in extentions/ic_light.md
 
 **Photopea** - a free online analogue of Photoshop
 
@@ -646,6 +658,14 @@ outpaint shift width/height – offset of the original image relative to the new
 
 When an image is loaded, the target resolution defaults to the image's own resolution. If you change the target resolution, the offset values ​​automatically center the original image within the new area. You can subsequently adjust these values ​​as desired.
 
+
+**Style strength in fast modes (Guidance)**
+
+<img width="377" height="156" alt="image" src="https://github.com/user-attachments/assets/8d560f22-5c9b-4d37-9b1d-15359907b8dc" />
+
+
+
+
 <table>
   <tr>
     <td><a href="https://colab.research.google.com/github/shaitanzx/Fooocus_extend/blob/main/Fooocus_extend_wo_update.ipynb" rel="nofollow"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab" data-canonical-src="https://colab.research.google.com/assets/colab-badge.svg"></a></td><td>Fooocus_extend. Base version 2.5.5</td>
@@ -661,6 +681,12 @@ All suggestions and questions can be voiced in the [Telegram-group](https://t.me
 
 
 ***Change log***
+
+v9.4.2
+ 1. Some bugs fix
+ 2. Add locat translator
+ 3. Add IC-Light
+ 4. Add Pixorama styles (pa suffix in name)
 
 v9.4.1
  1. Google Colab script update for FooocusExtend and Fooocus (original)

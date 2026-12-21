@@ -292,6 +292,7 @@ class AsyncTask:
         self.translate_enabled = args.pop()
         self.srcTrans = args.pop()
         self.toTrans = args.pop()
+        self.translate_offline = args.pop()
         self.original_prompt = args.pop()
         self.original_negative = args.pop()
         self.name_prefix = args.pop().strip().replace(" ", "_")
@@ -394,6 +395,7 @@ class AsyncTask:
             args.pop()
             for _ in range(43)
         ]
+        self.fast_guidance = min(max(float(args.pop()), 1.0), 3.0)
 
 async_tasks = []
 
@@ -807,6 +809,8 @@ def worker():
             d.append(('Steps', 'steps', async_task.steps))
             d.append(('Resolution', 'resolution', str((width, height))))
             d.append(('Guidance Scale', 'guidance_scale', async_task.cfg_scale))
+            if async_task.performance_selection.value in ('Extreme Speed', 'Lightning', 'Hyper-SD'):
+                d.append(('Fast Guidance', 'fast_guidance', async_task.fast_guidance))            
             d.append(('Sharpness', 'sharpness', async_task.sharpness))
             d.append(('ADM Guidance', 'adm_guidance', str((
                      modules.patch.patch_settings[pid].positive_adm_scale,
@@ -1407,8 +1411,18 @@ def worker():
                        use_synthetic_refiner, current_progress, advance_progress=False):
         
         if async_task.translate_enabled:
-            prompt, negative_prompt = translate(prompt, prompt_neg=negative_prompt, srcTrans=async_task.srcTrans, toTrans=async_task.toTrans)
+            if async_task.translate_offline:
+                # Offline MarianMT translation (modules/translator.py): translates only non-English
+                # parts, keeps <lora:>, __wildcards__ and (word:1.2) weights intact. Models are
+                # downloaded once into models/translator/ and work without internet afterwards.
+                from modules import translator
+                progressbar(async_task, current_progress, 'Translating prompts ...')
+                prompt, negative_prompt = translator.translate_prompt_pair(prompt, negative_prompt)
+            else:
+                # Online Google translator (extentions/module_translate.py).
+                prompt, negative_prompt = translate(prompt, prompt_neg=negative_prompt, srcTrans=async_task.srcTrans, toTrans=async_task.toTrans)
             async_task.negative_prompt = negative_prompt
+            async_task.positive_en = prompt
         
         prompts = remove_empty_str([safe_str(p) for p in prompt.splitlines()], default='')
         negative_prompts = remove_empty_str([safe_str(p) for p in negative_prompt.splitlines()], default='')
@@ -1601,7 +1615,7 @@ def worker():
             hyper_lora_weight = 0.8
             async_task.sampler_name = 'dpmpp_sde_gpu'
             async_task.scheduler_name = 'karras'
-            async_task.cfg_scale = 1.0
+            async_task.cfg_scale = async_task.fast_guidance
             async_task.performance_loras += [
                 (hyper_lora_path, hyper_lora_weight)
             ]
@@ -1612,7 +1626,7 @@ def worker():
 
         async_task.sharpness = 0.0
 
-        async_task.adaptive_cfg = 1.0
+        async_task.adaptive_cfg = async_task.fast_guidance if not async_task.is_sd15 else 1.0
         async_task.type_cfg='CFG Mimicking from TSNR'
         async_task.rescale_cfg=0.3
         async_task.refiner_switch = 1.0
@@ -1644,8 +1658,8 @@ def worker():
             lora_path = modules.config.downloading_sdxl_lightning_lora()
             async_task.sampler_name = 'euler'
             async_task.scheduler_name = 'sgm_uniform'
-            async_task.cfg_scale = 1.0
-            async_task.adaptive_cfg = 1.0
+            async_task.cfg_scale = async_task.fast_guidance
+            async_task.adaptive_cfg = async_task.fast_guidance
             async_task.type_cfg = 'CFG Mimicking from TSNR'
             async_task.rescale_cfg = 0.3
 
@@ -1679,8 +1693,8 @@ def worker():
         async_task.sampler_name = 'lcm'
         async_task.scheduler_name = 'lcm'
         async_task.sharpness = 0.0
-        async_task.cfg_scale = 1.0
-        async_task.adaptive_cfg = 1.0
+        async_task.cfg_scale = async_task.fast_guidance
+        async_task.adaptive_cfg = async_task.fast_guidance
         async_task.type_cfg='CFG Mimicking from TSNR'
         async_task.rescale_cfg=0.3
         async_task.refiner_switch = 1.0
@@ -2590,7 +2604,19 @@ def worker():
         
         if len(async_tasks) > 0:
             task = async_tasks.pop(0)
-            
+
+            # Release any IC-Light pipeline still resident from a previous Relight
+            # run BEFORE the main generation loads its SDXL models: IC-Light keeps
+            # ~2.2 GB of fp16 SD1.5 weights in RAM/VRAM between runs (for fast
+            # reuse of the same mode), and the main pipeline needs that budget.
+            # Lazy import so the diffusers/rembg deps are only pulled in if the
+            # user actually opened the IC-Light tab; no-op when nothing is loaded.
+            try:
+                from extentions import ic_light
+                ic_light.unload_if_loaded()
+            except Exception as e:
+                print(f'[Fooocus] IC-Light unload hook skipped: {e}')
+        
             try:
                 handler(task)
                 if task.enable_obp:

@@ -68,7 +68,7 @@ from extentions.vector import vector
 
 import extentions.batch as batch
 import extentions.watermark as watermark
-
+import extentions.ic_light as ic_light
 
 import extentions.adetailer.scripts.adetailer as adetailer
 import extentions.cleaner.clean_up_tab as cleaner
@@ -935,14 +935,21 @@ with shared.gradio_root:
                                 translate_enabled = gr.Checkbox(label='Enabled', value=False, elem_id='translate_enabled_el')
                                 tutorial("module_translate.md")
                             with gr.Row():
-                                gtrans = gr.Button(value="Translate")        
+                                gtrans = gr.Button(value="Translate (online)", visible=True)        
+                                gtrans_offline = gr.Button(value="Translate (offline)", visible=False)
 
                                 srcTrans = gr.Dropdown(['auto']+langs_sup, value='auto', label='From', interactive=True)
                                 toTrans = gr.Dropdown(langs_sup, value='en', label='To', interactive=True)
                                 change_src_to = gr.Button(value="🔃")
-                            
                             with gr.Row():
+                                translate_offline = gr.Checkbox(
+                                    label='Use offline model (local MarianMT)',
+                                    value=False, elem_id='translate_offline_el')
+                                #with gr.Row():
                                 adv_trans = gr.Checkbox(label='See translated prompts after click Generate', value=False)          
+                            
+                            translate_offline.change(lambda x: (gr.update(visible=not x), gr.update(visible=x)),inputs=translate_offline,outputs=[gtrans, gtrans_offline],queue=False,show_progress=False)
+                            gr.HTML('<small>Offline translator downloads a Helsinki-NLP OPUS-MT model (300-500 MB)  works without internet afterwards. It translates only non-English parts, keeping <code>&lt;lora:&gt;</code>, <code>__wildcards__</code> and weights intact. The online Google translator requires internet and translates the whole text.</small>')
                             
                             with gr.Box(visible=False) as viewstrans:
                                 gr.Markdown('Tranlsated prompt & negative prompt')
@@ -951,7 +958,7 @@ with shared.gradio_root:
 
                                 with gr.Row():            
                                     p_n_tr = gr.Textbox(label='Negative Translate', show_label=False, value='', lines=2, placeholder='Translated negative text prompt')             
-                            gr.HTML('* \"Prompt Translate\" is powered by AlekPet. <a href="https://github.com/AlekPet/Fooocus_Extensions_AlekPet" target="_blank">\U0001F4D4 Document</a>')
+                            gr.HTML('* \"Prompt Translate\" is powered by AlekPet <a href="https://github.com/AlekPet/Fooocus_Extensions_AlekPet" target="_blank">\U0001F4D4 Document</a> and Rogala. <a href="https://github.com/Rogala/fooocus-nogradio" target="_blank">\U0001F4D4 Document</a>')
                         with gr.TabItem(label='Photomaker') as photomaker_tab:
                             enable_pm,files,style_strength_ratio,enable_doodle,sketch_image,adapter_conditioning_scale,adapter_conditioning_factor = photomaker.gui()
                         with gr.TabItem(label='InstantID') as instantid_tab:
@@ -1244,6 +1251,9 @@ with shared.gradio_root:
                     op_editor.ui()
                   with gr.TabItem(label='Logo'):
                     watermark.watermark()
+                  with gr.TabItem(label='IC-Light'):
+                    
+                    ic_light.ic_light_ui()                    
                   with gr.TabItem(label='Photopea') as photopea_tab:
                     PHOTOPEA_MAIN_URL = 'https://www.photopea.com/'
                     PHOTOPEA_IFRAME_ID = 'webui-photopea-iframe'
@@ -1603,6 +1613,15 @@ with shared.gradio_root:
                 guidance_scale = gr.Slider(label='Guidance Scale', minimum=1.0, maximum=30.0, step=0.01,
                                            value=modules.config.default_cfg_scale,
                                            info='Higher value means style is cleaner, vivider, and more artistic.')
+                fast_guidance = gr.Slider(label='Style strength in fast modes (Guidance)', minimum=1.0, maximum=3.0, step=0.1,
+                                          value=1.0,
+                                          visible=modules.config.default_performance in ('Extreme Speed', 'Lightning', 'Hyper-SD'),
+                                          info='For Lightning / Hyper-SD / Extreme Speed. 1.0 = negative prompt and the '
+                                               'negative part of styles are ignored (fastest, original behavior). '
+                                               'Values above 1.0 make styles work in fast modes; each step becomes ~2x slower.')
+                performance_selection.change(lambda perf: gr.update(visible=perf in ('Extreme Speed', 'Lightning', 'Hyper-SD')),
+                                             inputs=performance_selection, outputs=fast_guidance,
+                                             queue=False, show_progress=False)
                 sharpness = gr.Slider(label='Image Sharpness', minimum=0.0, maximum=30.0, step=0.001,
                                       value=modules.config.default_sample_sharpness,
                                       info='Higher value means image and texture are sharper.')
@@ -2035,15 +2054,28 @@ with shared.gradio_root:
         advanced_checkbox.change(lambda x: gr.update(visible=x), advanced_checkbox, advanced_column,
                                  queue=False, show_progress=False) \
             .then(fn=lambda: None, _js='refresh_grid_delayed', queue=False, show_progress=False)
-        def seeTranlateAfterClick(adv_trans, prompt, negative_prompt="", srcTrans="auto", toTrans="en"):
-            if(adv_trans):
-                positive, negative = translate(prompt, negative_prompt, srcTrans, toTrans)
-                return [positive, negative]   
+        def seeTranlateAfterClick(adv_trans, currentTask, prompt, negative_prompt):
+            if adv_trans:
+                task = currentTask
+                if task is not None and getattr(task, 'translate_enabled', False):
+                    pos = getattr(task, 'positive_en', None)
+                    neg = getattr(task, 'negative_prompt', None)
+                    if pos is None:
+                        pos = prompt
+                    if neg is None:
+                        neg = negative_prompt
+                    return [pos, neg]
+                return [prompt, negative_prompt]
             return ["", ""]
         
         gtrans.click(translate, inputs=[prompt, negative_prompt, srcTrans, toTrans], outputs=[prompt, negative_prompt])
         gtrans.click(translate, inputs=[prompt, negative_prompt, srcTrans, toTrans], outputs=[p_tr, p_n_tr])
-        
+        def translate_offline_preview(prompt_text, negative_text):
+            from modules import translator
+            return translator.translate_prompt_pair(prompt_text, negative_text)
+
+        gtrans_offline.click(translate_offline_preview, inputs=[prompt, negative_prompt], outputs=[p_tr, p_n_tr])
+
         change_src_to.click(change_lang, inputs=[srcTrans,toTrans], outputs=[toTrans,srcTrans])
         adv_trans.change(show_viewtrans, inputs=adv_trans, outputs=[viewstrans])
 
@@ -2144,7 +2176,7 @@ with shared.gradio_root:
             .then(style_sorter.sort_styles, inputs=style_selections, outputs=style_selections, queue=False, show_progress=False)
         
         #!ctrls += [x_type, x_values, x_values_dropdown, y_type, y_values, y_values_dropdown, z_type, z_values, z_values_dropdown, draw_legend, include_lone_images, include_sub_grids, no_fixed_seeds, vary_seeds_x, vary_seeds_y, vary_seeds_z, margin_size, csv_mode,grid_theme,always_random]
-        ctrls += [translate_enabled, srcTrans, toTrans, prompt, negative_prompt]
+        ctrls += [translate_enabled, srcTrans, toTrans, translate_offline, prompt, negative_prompt]
         ctrls += [name_prefix]
         ctrls += [face_en_enabled,face_model,upscale_model,face_detection_only_center,face_detection_threshold,face_temp,face_detection,upscale_scale,image_generetor_face,enable_swap,source_index,target_index]
         ctrls += [enable_instant,face_file,pose_file_id,identitynet_strength_ratio,adapter_strength_ratio,start_instant,end_instant,canny_instant,canny_stop,canny_weight,cpds_instant,cdps_stop,cpds_weight]
@@ -2163,6 +2195,7 @@ with shared.gradio_root:
 
         ctrls += [uov_model]
         ctrls += filters_generation_ctrls
+        ctrls += [fast_guidance]
         setting_types = (gr.Checkbox,gr.Slider,gr.Number,gr.Radio,gr.Dropdown,gr.Textbox,gr.CheckboxGroup)
 
         ctrl_names = {
@@ -2522,7 +2555,7 @@ with shared.gradio_root:
             .then(fn=refresh_seed, inputs=[seed_random, image_seed], outputs=image_seed) \
             .then(fn=get_task, inputs=ctrls, outputs=currentTask) \
             .then(fn=generate_clicked, inputs=currentTask, outputs=[progress_html, progress_window, progress_gallery, gallery]) \
-            .then(fn=seeTranlateAfterClick, inputs=[adv_trans, prompt, negative_prompt, srcTrans, toTrans], outputs=[p_tr, p_n_tr]) \
+            .then(fn=seeTranlateAfterClick, inputs=[adv_trans, currentTask, prompt, negative_prompt], outputs=[p_tr, p_n_tr]) \
             .then(lambda: (gr.update(visible=True, interactive=True), gr.update(visible=False, interactive=False), gr.update(visible=False, interactive=False), False),
                   outputs=[generate_button, stop_button, skip_button, state_is_generating]) \
             .then(fn=update_history_link, outputs=history_link) \
