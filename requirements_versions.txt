@@ -33,7 +33,7 @@ chardet==5.2.0
 insightface==0.7.3
 pydantic==2.11.5
 lpips==0.1.4
-peft==0.13.2
+peft==0.17.0
 diffusers==0.39.0
 controlnet-aux==0.0.10
 potracer==0.0.4
