@@ -685,8 +685,8 @@ All suggestions and questions can be voiced in the [Telegram-group](https://t.me
 v9.4.2
  1. Some bugs fix
  2. Add locat translator
- 3. Add IC-Light
- 4. Add Pixorama styles (pa suffix in name)
+ 3. Add IC-Light (in Tools)
+ 4. Add Pixorama styles (pa preffix in name)
 
 v9.4.1
  1. Google Colab script update for FooocusExtend and Fooocus (original)
