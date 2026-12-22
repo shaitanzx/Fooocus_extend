@@ -345,10 +345,16 @@ def _build_pipes(mode):
                                                  torch_dtype=torch.float16,
                                                  low_cpu_mem_usage=True,
                                                  cache_dir=IC_LIGHT_DIR)
+    #vae = AutoencoderKL.from_pretrained(SD15_REPO, subfolder="vae",
+    #                                    torch_dtype=torch.float16,
+    #                                    low_cpu_mem_usage=True,
+    #                                    cache_dir=IC_LIGHT_DIR)
     vae = AutoencoderKL.from_pretrained(SD15_REPO, subfolder="vae",
-                                        torch_dtype=torch.float16,
-                                        low_cpu_mem_usage=True,
-                                        cache_dir=IC_LIGHT_DIR)
+                                    torch_dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
+                                    low_cpu_mem_usage=True,
+                                    cache_dir=IC_LIGHT_DIR)
+    
+    
     unet = UNet2DConditionModel.from_pretrained(SD15_REPO, subfolder="unet",
                                                 torch_dtype=torch.float16,
                                                 low_cpu_mem_usage=True,
@@ -411,9 +417,12 @@ def _to_gpu(mode):
     _build_pipes(mode)
     device = torch.device('cuda')
     vae_dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
-    PIPES['t2i'].text_encoder.to(device=device, dtype=torch.float16)
-    PIPES['t2i'].vae.to(device=device, dtype=vae_dtype)
-    PIPES['t2i'].unet.to(device=device, dtype=torch.float16)
+    #PIPES['t2i'].text_encoder.to(device=device, dtype=torch.float16)
+    #PIPES['t2i'].vae.to(device=device, dtype=vae_dtype)
+    #PIPES['t2i'].unet.to(device=device, dtype=torch.float16)
+    PIPES['t2i'].text_encoder.to(device=device)
+    PIPES['t2i'].vae.to(device=device)
+    PIPES['t2i'].unet.to(device=device)
     PIPES['t2i'].unet.set_attn_processor(AttnProcessor2_0())
     PIPES['t2i'].vae.set_attn_processor(AttnProcessor2_0())
     torch.cuda.empty_cache()
