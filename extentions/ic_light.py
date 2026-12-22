@@ -349,8 +349,6 @@ def _build_pipes(mode):
                                         torch_dtype=torch.float16,
                                         low_cpu_mem_usage=True,
                                         cache_dir=IC_LIGHT_DIR)
-    
-    
     unet = UNet2DConditionModel.from_pretrained(SD15_REPO, subfolder="unet",
                                                 torch_dtype=torch.float16,
                                                 low_cpu_mem_usage=True,
