@@ -350,7 +350,7 @@ def _build_pipes(mode):
     #                                    low_cpu_mem_usage=True,
     #                                    cache_dir=IC_LIGHT_DIR)
     vae = AutoencoderKL.from_pretrained(SD15_REPO, subfolder="vae",
-                                    torch_dtype=torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16,
+                                    torch_dtype=torch.torch.float16,
                                     low_cpu_mem_usage=True,
                                     cache_dir=IC_LIGHT_DIR)
     unet = UNet2DConditionModel.from_pretrained(SD15_REPO, subfolder="unet",
