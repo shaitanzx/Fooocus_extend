@@ -358,7 +358,9 @@ def _build_pipes(mode):
     with torch.no_grad():
         new_conv_in = torch.nn.Conv2d(conv_in_ch, unet.conv_in.out_channels,
                                       unet.conv_in.kernel_size,
-                                      unet.conv_in.stride, unet.conv_in.padding)
+                                      unet.conv_in.stride, unet.conv_in.padding,
+                                      device=unet.conv_in.weight.device,
+                                      dtype=unet.conv_in.weight.dtype)
         new_conv_in.weight.zero_()
         new_conv_in.weight[:, :4, :, :].copy_(unet.conv_in.weight)
         new_conv_in.bias = unet.conv_in.bias
