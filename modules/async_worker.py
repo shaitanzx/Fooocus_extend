@@ -2616,7 +2616,11 @@ def worker():
                 ic_light.unload_if_loaded()
             except Exception as e:
                 print(f'[Fooocus] IC-Light unload hook skipped: {e}')
-        
+            try:
+                from extentions.caption import gui as caption_gui
+                caption_gui.unload_if_loaded()
+            except Exception as e:
+                print(f'[Fooocus] Caption unload hook skipped: {e}')        
             try:
                 handler(task)
                 if task.enable_obp:

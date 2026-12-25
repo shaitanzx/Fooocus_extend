@@ -50,6 +50,16 @@ CAPTION_FN = None
 
 
 temp_dir=modules.config.temp_path+os.path.sep
+
+def unload_if_loaded():
+    global IS_MODEL_LOAD
+    if IS_MODEL_LOAD and CAPTION_FN is not None:
+        try:
+            CAPTION_FN.unload_models()
+            IS_MODEL_LOAD = False
+            print("[Caption] Models unloaded, RAM/VRAM freed for main generation.")
+        except Exception as e:
+            print(f"[Caption] Unload failed: {e}")
 def clear_dirs(ext_dir):
     result=delete_folder_content(f"{temp_dir}{ext_dir}", '')
     result=delete_folder_content(f"{temp_dir}batch_temp", '')
