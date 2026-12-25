@@ -517,7 +517,7 @@ def gui():
             pipeline.model_base = core.StableDiffusionModel()
             pipeline.model_refiner = core.StableDiffusionModel()
         except Exception as e:
-            print(f"[Omost] Warning: {e}")
+            print(f"[Caption] Warning: {e}")
 
         gc.collect()
         
