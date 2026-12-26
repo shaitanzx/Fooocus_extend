@@ -28,6 +28,7 @@ from extentions.tutorial import tutorial
 import modules.core as core
 import modules.html
 import modules.gradio_hijack as grh
+import modules.resident_models as resident_models
 
 try:
     import psutil
@@ -53,52 +54,8 @@ def defragment_vram():
         print(f"[IC-Light] Warning during VRAM defragmentation: {e}")
 
 def unload_fooocus_completely():
-    if PIPES is None:
-        import modules.default_pipeline as pipeline
-        print(f"\n[IC-Light] === Unloading ALL Fooocus models ===")
-
-        try:
-            mm.unload_all_models()
-            print(f"[IC-Light] ✓ Models properly unloaded from GPU")
-        except Exception as e:
-            print(f"[IC-Light] Warning during unload_all_models: {e}")
-
-        if len(mm.current_loaded_models) > 0:
-            for i in range(len(mm.current_loaded_models) - 1, -1, -1):
-                try:
-                    m = mm.current_loaded_models.pop(i)
-                    m.model_unload()
-                    del m
-                except Exception as e:
-                    print(f"[IC-Light] Warning: {e}")
-        try:
-            pipeline.final_unet = None
-            pipeline.final_clip = None
-            pipeline.final_vae = None
-            pipeline.final_refiner_unet = None
-            pipeline.final_refiner_vae = None
-            pipeline.final_expansion = None
-            pipeline.loaded_ControlNets = {}
-        except Exception as e:
-            print(f"[IC-Light] Warning: {e}")
-
-        try:
-            pipeline.model_base = core.StableDiffusionModel()
-            pipeline.model_refiner = core.StableDiffusionModel()
-        except Exception as e:
-            print(f"[IC-Light] Warning: {e}")
-
-        gc.collect()
-
-        if torch.cuda.is_available():
-            torch.cuda.synchronize()
-            torch.cuda.empty_cache()
-            torch.cuda.ipc_collect()
-            torch.cuda.reset_peak_memory_stats()
-            gc.collect()
-            torch.cuda.synchronize()
-
-        defragment_vram()
+    """Delegate to the unified registry."""
+    resident_models.release_one('fooocus_main')
 
 
 # ----------------------------- config -----------------------------
@@ -274,18 +231,21 @@ def _free_pipes():
         counts = _count_live_components()
 
 def unload_if_loaded():
-    """Public hook for the main generation worker (async_worker.worker).
-
-    Called right after a generation task is popped off the queue, BEFORE any
-    SDXL model is loaded: if an IC-Light pipeline is still resident from a
-    previous Relight run, this frees its ~2.2 GB of RAM/VRAM so the main
-    generation has the full memory budget. No-op (and silent) when nothing is
-    loaded, so it is cheap to call unconditionally on every task."""
+    released = resident_models.release_all(keep='fooocus_main')
+    if released:
+        print(f"[Fooocus] Main generation started Ч released: {', '.join(released)}.")
+def _release_holder():
+    released_something = False
     if PIPES is not None:
-        print('[IC-Light] Main generation started — releasing IC-Light models.')
+        print('[IC-Light] Releasing resident IC-Light models.')
         _free_pipes()
-    _free_rmbg_session()
+        released_something = True
+    if _RMBG_SESSION is not None:
+        _free_rmbg_session()
+        released_something = True
+    return released_something
 
+resident_models.register('ic_light', _release_holder)
 def _free_rmbg_session():
     """Release the rembg foreground-extraction session (~170 MB CPU RAM held
     by the global _RMBG_SESSION as an onnxruntime InferenceSession for the
@@ -328,6 +288,9 @@ def _build_pipes(mode):
     gradio_demo.py / gradio_demo_bg.py). Only one mode stays loaded; switching
     modes frees the previous model first."""
     global PIPES, _ACTIVE_MODE
+    released = resident_models.release_all(keep='ic_light')
+    if released:
+        print(f"[IC-Light] Released resident models to free memory: {', '.join(released)}.")
     if PIPES is not None and _ACTIVE_MODE == mode:
         print(f"[IC-Light] Reusing {MODEL_FILES[mode]} already in RAM ")
         return
