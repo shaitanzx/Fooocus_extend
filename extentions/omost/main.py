@@ -65,51 +65,8 @@ def defragment_vram():
         print(f"[Omost] Warning during VRAM defragmentation: {e}")
 
 def unload_fooocus_completely():
-    import modules.default_pipeline as pipeline
-    print(f"\n[Omost] === Unloading ALL Fooocus models ===")
-
-    try:
-        mm.unload_all_models()
-        print(f"[Omost] ✓ Models properly unloaded from GPU")
-    except Exception as e:
-        print(f"[Omost] Warning during unload_all_models: {e}")
-
-    if len(mm.current_loaded_models) > 0:
-        for i in range(len(mm.current_loaded_models) - 1, -1, -1):
-            try:
-                m = mm.current_loaded_models.pop(i)
-                m.model_unload()
-                del m
-            except Exception as e:
-                print(f"[Omost] Warning: {e}")
-    try:
-        pipeline.final_unet = None
-        pipeline.final_clip = None
-        pipeline.final_vae = None
-        pipeline.final_refiner_unet = None
-        pipeline.final_refiner_vae = None
-        pipeline.final_expansion = None
-        pipeline.loaded_ControlNets = {}
-    except Exception as e:
-        print(f"[Omost] Warning: {e}")
-
-    try:
-        pipeline.model_base = core.StableDiffusionModel()
-        pipeline.model_refiner = core.StableDiffusionModel()
-    except Exception as e:
-        print(f"[Omost] Warning: {e}")
-
-    gc.collect()
-    
-    if torch.cuda.is_available():
-        torch.cuda.synchronize()
-        torch.cuda.empty_cache()
-        torch.cuda.ipc_collect()
-        torch.cuda.reset_peak_memory_stats()
-        gc.collect()
-        torch.cuda.synchronize()
-
-    defragment_vram()
+    import modules.resident_models as resident_models
+    resident_models.release_one('fooocus_main')
     
 @torch.inference_mode()
 def unload_model():
@@ -138,17 +95,28 @@ def unload_model():
             torch.cuda.ipc_collect()
             torch.cuda.reset_peak_memory_stats()
             torch.cuda.synchronize() 
+        return True
     else:
         print("[Omost] LLM was not loaded, nothing to unload.")
-
+        return False
+def _release_holder():
+    if llm_model is not None:
+        unload_model()
+        return True
+    return False
+import modules.resident_models as resident_models
+resident_models.register('omost', _release_holder)    
 @torch.inference_mode()
 def chat_fn(message: str, history: list, seed:int, temperature: float, top_p: float, max_new_tokens: int, model_base: str, full_history: bool, seed_random: bool) -> str:
     global llm_model, llm_tokenizer, llm_name,omost_seed
     if llm_name is not None and llm_name != model_base:
         unload_model()
     if llm_name == None:
-        unload_fooocus_completely()
+        released = resident_models.release_all(keep='omost')
+        if released:
+            print(f"[Omost] Released residents before LLM load: {', '.join(released)}.")
         print(f"[Omost] Loading LLM: {model_base}...")
+
 
         llm_model = AutoModelForCausalLM.from_pretrained(
             f"lllyasviel/{model_base}",
