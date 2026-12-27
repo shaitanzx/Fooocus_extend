@@ -9,7 +9,6 @@ import ldm_patched.modules.model_management as mm
 import modules.core as core
 import modules.config
 import modules.util 
-import modules.resident_models as resident_models
 from modules.launch_util import delete_folder_content
 import gc
 import torch
@@ -52,23 +51,15 @@ CAPTION_FN = None
 
 temp_dir=modules.config.temp_path+os.path.sep
 
-def release_caption_models():
+def unload_if_loaded():
     global IS_MODEL_LOAD
-    had_models = IS_MODEL_LOAD and CAPTION_FN is not None
-    if had_models:
+    if IS_MODEL_LOAD and CAPTION_FN is not None:
         try:
             CAPTION_FN.unload_models()
+            IS_MODEL_LOAD = False
+            print("[Caption] Models unloaded, RAM/VRAM freed for main generation.")
         except Exception as e:
             print(f"[Caption] Unload failed: {e}")
-        IS_MODEL_LOAD = False
-        print("[Caption] Resident caption models released.")
-    return had_models
-
-resident_models.register('caption', release_caption_models)
-
-def unload_if_loaded():
-    return resident_models.release_all(keep='fooocus_main')
-    
 def clear_dirs(ext_dir):
     result=delete_folder_content(f"{temp_dir}{ext_dir}", '')
     result=delete_folder_content(f"{temp_dir}batch_temp", '')
@@ -505,7 +496,50 @@ def gui():
             print(f"\n[Caption] Warning during VRAM defragmentation: {e}")
 
     def unload_fooocus_completely():
-        resident_models.release_one('fooocus_main')
+        import modules.default_pipeline as pipeline
+        print(f"\n[Caption] === Unloading ALL Fooocus models ===")
+        try:
+            mm.unload_all_models()
+            print(f"[Caption] ✓ Models properly unloaded from GPU")
+        except Exception as e:
+            print(f"[Caption] Warning during unload_all_models: {e}")
+
+        if len(mm.current_loaded_models) > 0:
+            for i in range(len(mm.current_loaded_models) - 1, -1, -1):
+                try:
+                    m = mm.current_loaded_models.pop(i)
+                    m.model_unload()
+                    del m
+                except Exception as e:
+                    print(f"[Caption] Warning: {e}")
+        try:
+            pipeline.final_unet = None
+            pipeline.final_clip = None
+            pipeline.final_vae = None
+            pipeline.final_refiner_unet = None
+            pipeline.final_refiner_vae = None
+            pipeline.final_expansion = None
+            pipeline.loaded_ControlNets = {}
+        except Exception as e:
+            print(f"[Caption] Warning: {e}")
+
+        try:
+            pipeline.model_base = core.StableDiffusionModel()
+            pipeline.model_refiner = core.StableDiffusionModel()
+        except Exception as e:
+            print(f"[Caption] Warning: {e}")
+
+        gc.collect()
+        
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
+            torch.cuda.ipc_collect()
+            torch.cuda.reset_peak_memory_stats()
+            gc.collect()
+            torch.cuda.synchronize()
+
+        defragment_vram()
 
     def caption_models_load(
             caption_method_value, llm_choice_value,
@@ -515,9 +549,7 @@ def gui():
 
         if (("LLM" in caption_method_value and not llm_use_cpu_value) or 
             ("WD" in caption_method_value and not wd_force_use_cpu_value)):
-            released = resident_models.release_all(keep='caption')
-            if released:
-                print(f"[Caption] Released resident models to free memory: {', '.join(released)}.")
+            unload_fooocus_completely()
 
         global IS_MODEL_LOAD, ARGS, CAPTION_FN
 
