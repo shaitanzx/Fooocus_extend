@@ -2612,12 +2612,15 @@ def worker():
             # Lazy import so the diffusers/rembg deps are only pulled in if the
             # user actually opened the IC-Light tab; no-op when nothing is loaded.
             try:
-                import modules.resident_models as resident_models
-                released = resident_models.release_all(keep='fooocus_main')
-                if released:
-                    print(f"[Fooocus] Main generation started Ч released: {', '.join(released)}.")
+                from extentions import ic_light
+                ic_light.unload_if_loaded()
             except Exception as e:
-                print(f'[Fooocus] Resident-model cleanup skipped: {e}')       
+                print(f'[Fooocus] IC-Light unload hook skipped: {e}')
+            try:
+                from extentions.caption import gui as caption_gui
+                caption_gui.unload_if_loaded()
+            except Exception as e:
+                print(f'[Fooocus] Caption unload hook skipped: {e}')        
             try:
                 handler(task)
                 if task.enable_obp:
@@ -2643,5 +2646,4 @@ def worker():
 
 
 threading.Thread(target=worker, daemon=True).start()
-
 
