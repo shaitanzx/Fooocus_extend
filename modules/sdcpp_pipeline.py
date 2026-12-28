@@ -374,6 +374,11 @@ class StableDiffusion:
 # Fooocus glue: aux files, prompt assembly, plain txt2img path
 # ===========================================
 
+# ---------------------------------------------------------------------------
+# Sampler/scheduler mapping (TEMPORARY: not used — minimal options set; will be
+# wired back through per-architecture presets in the UI after the engine works)
+# ---------------------------------------------------------------------------
+
 # --- Fooocus sampler/scheduler → EXACT engine strings (docs/guides/sampling.md;
 # case-sensitive, e.g. 'dpm++2m_sde' with ++; unmapped Fooocus names → model default) ---
 SAMPLER_MAP = {
@@ -517,12 +522,9 @@ def _get_sd(async_task, base_path, progressbar):
     load_library_cache.get(dll)  # warm-up: load the engine library once
 
     ctx_opts = _resolve_model_files(async_task, base_path)
-    try:
-        import torch
-        has_cuda = torch.cuda.is_available()
-    except Exception:
-        has_cuda = False
-    ctx_opts.setdefault('rng_type', 'cuda' if has_cuda else 'cpu')
+    # TEMPORARY (28.12): минимальный набор — как в рабочем CLI-вызове пользователя
+    # (diffusion-model + vae + llm). rng_type и прочие настройки НЕ передаются —
+    # дефолты движка. Вернём настройки после проверки рантайма.
 
     key = repr(sorted(ctx_opts.items()))
     if _sd is not None and (_sd_key != key or _sd_tag != tag):
@@ -714,9 +716,12 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
         for t in tasks:
             t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
 
-    sampler = _map_sampler(async_task, notices)
-    scheduler = _map_scheduler(async_task, notices)
-    fast_guidance = getattr(async_task, 'fast_guidance', None)
+    # TEMPORARY (28.12): минимальный набор — зеркало рабочего CLI-вызова пользователя:
+    # diffusion-model + vae + llm; cfg-scale, steps, размер, seed. Сэмплер/шедулер/
+    # clip_skip/distilled_guidance/vae_tiling НЕ передаются — движок берёт свои
+    # дефолты (для Ideogram 4.6: euler, logit_normal, CFG 1). Вернём через пресеты
+    # по архитектуре в UI после проверки рантайма (_map_sampler/_map_scheduler
+    # остаются на будущее).
 
     for image_id, task in enumerate(tasks):
         if async_task.last_stop == 'stop':
@@ -740,27 +745,26 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
             else:
                 async_task.yields.append(['preview', (int(_base), f'SDCPP {stage} ...', None)])
 
-        # --- plain generation: one simple call per image ---
-        images = sd.txt2img(
+        # --- plain generation: one simple call per image, minimal options ---
+        gen_kwargs = dict(
             prompt=task['sdcpp_prompt'],
-            negative_prompt=task['sdcpp_negative'],
             width=int(width),
             height=int(height),
             sample_steps=int(steps),
-            sample_method=sampler,
-            scheduler=scheduler,
             seed=int(task['task_seed']),
-            batch_count=1,
             cfg_scale=float(async_task.cfg_scale),
-            guidance=float(fast_guidance) if fast_guidance else None,
-            clip_skip=int(async_task.clip_skip) if async_task.clip_skip and async_task.clip_skip > 1 else None,
-            loras=lora_list or None,
-            vae_tiling=width * height >= 1536 * 1536,
             progress_callback=_progress,
             preview_mode=_PREVIEW_MODE,
             preview_interval=_PREVIEW_INTERVAL,
             cancel_check=lambda: async_task.last_stop is not False,
         )
+        if task['sdcpp_negative']:
+            gen_kwargs['negative_prompt'] = task['sdcpp_negative']
+        if lora_list:
+            gen_kwargs['loras'] = lora_list
+
+        # --- plain generation: one simple call per image ---
+        images = sd.txt2img(**gen_kwargs)
 
         if not images:
             was_stop = async_task.last_stop == 'stop'
