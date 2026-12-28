@@ -25,7 +25,7 @@ import numpy as np
 from modules import config, model_family
 from modules.constants import MAX_SEED
 from modules.sdcpp_manager import ensure_engine
-from modules.sdcpp_bridge import load_library_cache, SdCppContext
+from modules.sdcpp_bridge import load_library_cache, get_version, get_commit, SdCppContext
 
 from modules.util import (apply_wildcards, get_file_from_folder_list,
                           remove_empty_str)
@@ -509,7 +509,7 @@ def _get_sd(async_task, base_path, progressbar):
         progressbar(async_task, 0, f'SDCPP: {msg}')
 
     dll, tag = ensure_engine(progress_cb=_dl_progress)
-    lib = load_library_cache.get(dll)
+    load_library_cache.get(dll)  # warm-up: load the engine library once
 
     ctx_opts = _resolve_model_files(async_task, base_path)
     try:
@@ -524,7 +524,7 @@ def _get_sd(async_task, base_path, progressbar):
         _sd.close()
         _sd = None
     if _sd is None:
-        ver, commit = lib.version, lib.commit
+        ver, commit = get_version(), get_commit()
         async_task.model_fallback_notices.append(f'SDCPP engine ready: {ver} ({commit}).')
         # Explicit wrapper params first; unknown/new engine keys → extra_options.
         params = inspect.signature(StableDiffusion.__init__).parameters
