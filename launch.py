@@ -69,6 +69,8 @@ def prepare_environment():
                 if 'onnxruntime-gpu' in line:
                     if platform.system() == 'Darwin':
                         continue
+                if 'litelama' in line:
+                    line=f'wheel/litelama-0.1.7-py3-none-any.whl'
 
 
                 run_pip(f"install {line}", desc=line)
