@@ -195,15 +195,17 @@ def _tensor_to_np(lib, tensor):
 # ===========================================
 
 def load_library(dll_path):
-    """CDLL the engine library.
+    """CDLL the engine library with its ggml backends discoverable.
 
-    On Linux we deliberately do NOT preload libggml* libraries: the engine's
-    ggml registry discovers and dlopens its backends (libggml-cuda.so /
-    libggml-cpu-*.so) itself from the library directory — exactly like sd-cli
-    does. Manually preloading them in arbitrary (alphabetical) order interfered
-    with device enumeration: 'No devices found!' + a failed CPU fallback were
-    observed on Colab while the CLI on the same build worked fine."""
-    dll_dir = os.path.dirname(os.path.abspath(dll_path))
+    ggml's registry scans default paths for backend modules (libggml-cuda.so,
+    libggml-cpu-*.so): the executable's directory, CWD and GGML_BACKEND_PATH.
+    sd-cli works because it sits next to the backends; inside Python the
+    executable is the venv interpreter and the scan finds nothing —
+    'No devices found!' → failed CPU fallback → LOAD_FAILED (observed on
+    Colab, CLI on the same build was fine). Fix: point GGML_BACKEND_PATH at
+    the engine directory before the library loads (ggml honors it)."""
+    dll_dir = os.path.abspath(os.path.dirname(dll_path))
+    os.environ.setdefault('GGML_BACKEND_PATH', dll_dir)
     if os.name == 'nt':
         try:
             os.add_dll_directory(dll_dir)
