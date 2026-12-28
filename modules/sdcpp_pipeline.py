@@ -1,18 +1,22 @@
-"""High-level StableDiffusion wrapper + plain txt2img path for Fooocus.
+"""Fooocus glue + StableDiffusion wrapper for stable-diffusion.cpp.
 
 Stylistic copy of william-murray1204/stable-diffusion-cpp-python (class
 `StableDiffusion`, simple keyword-argument generation calls), adapted to the
-migrated opaque C API of leejet/stable-diffusion.cpp:
+migrated opaque C API of leejet/stable-diffusion.cpp. The ctypes layer lives
+in modules/sdcpp_bridge.py — it is policy-free and forwards exactly the dict
+it receives; engine install/update in modules/sdcpp_manager.py.
 
-- all mode parameters (samplers, schedulers, preview, RNG, weight types) are
-  STRINGS; an unset option keeps the engine default;
-- the wrapper builds key/value option dicts; the ctypes layer is in
-  modules/sdcpp_bridge.py, engine install/update in modules/sdcpp_manager.py.
+TEST_PHASE contract (28.12): the wrapper ACCEPTS all parameters (binding-style
+keyword arguments — this file receives a lot from async_task), but forwards
+ONLY the minimal set to the engine (MINIMAL_CTX_KEYS / MINIMAL_IMG_KEYS).
+Everything else is accepted and ignored with a one-line log note. To enable
+more engine features later, extend the two minimal-key tuples — call sites
+do not change.
 
-Scope: PLAIN GENERATION ONLY (txt2img). Vary/Upscale/Inpaint/ControlNet/
-Enhance/InstantID/PhotoMaker/refiner are not wired — the user gets explicit
-notices via async_task.model_fallback_notices. Pixel post-processing mirrors
-the native flow: NSFW blackout + save_and_log + yield_result.
+Scope: PLAIN GENERATION ONLY (txt2img) — no extensions; unsupported features
+produce explicit notices via async_task.model_fallback_notices. Pixel
+post-processing mirrors the native flow: NSFW blackout + save_and_log +
+yield_result.
 """
 
 import os
@@ -61,20 +65,71 @@ _TEST_IMAGE_NUMBER = 1
 
 
 # ===========================================
+# TEST_PHASE minimal set (28.12): only these keys reach the engine.
+# The wrapper accepts everything; extend these tuples to enable more
+# engine features — call sites do not change.
+# ===========================================
+
+# Context (model loading): the model file + its text encoders + VAE.
+MINIMAL_CTX_KEYS = frozenset((
+    'model_path',
+    'diffusion_model_path',
+    'high_noise_diffusion_model_path',
+    'uncond_diffusion_model_path',
+    'clip_l_path',
+    'clip_g_path',
+    't5xxl_path',
+    'llm_path',
+    'vae_path',
+))
+
+# Image generation: prompt, size, steps, seed, batch, text CFG.
+MINIMAL_IMG_KEYS = frozenset((
+    'prompt',
+    'negative_prompt',
+    'width',
+    'height',
+    'sample.steps',
+    'seed',
+    'batch_count',
+    'sample.guidance.txt_cfg',
+))
+
+
+def _filter_minimal(options, allowed, label):
+    """Keep only the minimal-set keys; log the ignored ones."""
+    kept = {}
+    ignored = []
+    for key, value in options.items():
+        if key in allowed:
+            kept[key] = value
+        else:
+            ignored.append(key)
+    if ignored:
+        print(f'[SDCPP] minimal mode: ignoring {label}: {", ".join(sorted(ignored))}')
+    return kept
+
+
+# ===========================================
 # High-level wrapper (stable-diffusion-cpp-python style)
 # ===========================================
 
 class StableDiffusion:
     """High-level wrapper for a stable-diffusion.cpp model (opaque C API).
 
+    Accepts ALL parameters (binding-style keyword arguments), but forwards ONLY
+    the minimal set to the engine (MINIMAL_CTX_KEYS / MINIMAL_IMG_KEYS — the
+    TEST_PHASE contract). Ignored options are logged once per call. To enable
+    more engine features, extend those two tuples — call sites do not change.
+    `extra_options` is an explicit escape hatch that passes through unfiltered.
+
     Example (mirrors the stable-diffusion-cpp-python README):
 
-        >>> sd = StableDiffusion(dll_path, model_path="model.safetensors")
-        >>> images = sd.txt2img(prompt="a lovely cat", width=1024, height=1024)
-        >>> images[0].shape          # (H, W, 3) uint8 numpy array
+        >>> sd = StableDiffusion(dll_path, diffusion_model_path="model.gguf",
+        ...                      llm_path="qwen3-vl.gguf", vae_path="vae.safetensors")
+        >>> images = sd.txt2img(prompt="a lovely cat", width=768, height=1024)
 
-    Unset (None) options keep the engine default ("Unset keys retain existing
-    model-loading and generation defaults" — docs/guides/c_api.md).
+    Unset (None) options keep the engine default.
 
     Complete engine key reference (key — setter type — operation):
 
@@ -198,8 +253,8 @@ class StableDiffusion:
             clip_g_path: CLIP-G text encoder (SD3.5).
             clip_vision_path: CLIP-Vision encoder.
             t5xxl_path: T5-XXL text encoder (FLUX.1, SD3.5).
-            llm_path: LLM text encoder (Qwen2.5-VL for Qwen-Image,
-                Qwen3-VL-8B for Ideogram 4.6).
+            llm_path: LLM text encoder (Qwen3-VL-8B for Ideogram 4.6,
+                Qwen2.5-VL for Qwen-Image).
             llm_vision_path: LLM vision tower.
             control_net_path: ControlNet model.
             embeddings_connectors_path: Embeddings connectors.
@@ -229,7 +284,8 @@ class StableDiffusion:
             force_sdxl_vae_conv_scale: Apply SDXL conv scale to an explicit VAE.
             backend / params_backend: ggml backend selection.
             max_ram / max_vram: Memory budgets (e.g. "8GiB", 0 disables).
-            extra_options: Raw {key: value} dict for anything else.
+            extra_options: Raw {key: value} dict for anything else (passes
+                through unfiltered — explicit escape hatch).
 
         Returns:
             A StableDiffusion instance (context creation is lazy; model errors
@@ -243,10 +299,15 @@ class StableDiffusion:
         if extra_options:
             options.update(extra_options)
 
+        # TEST_PHASE: only the minimal model-file set reaches the engine;
+        # extra_options is the explicit escape hatch (passes through unfiltered).
+        self.ctx_options = _filter_minimal(options, MINIMAL_CTX_KEYS, 'context options')
+        if extra_options:
+            self.ctx_options.update(extra_options)
+
         lib = load_library_cache.get(dll_path)
         self.dll_path = dll_path
-        self.ctx_options = options
-        self._ctx = SdCppContext(lib, options)
+        self._ctx = SdCppContext(lib, self.ctx_options)
 
     # -------------------------------------------
     # txt2img
@@ -261,9 +322,7 @@ class StableDiffusion:
         sample_steps=20,
         sample_method=None,
         scheduler=None,
-        seed=-1,
         batch_count=1,
-        cfg_scale=None,
         image_cfg=None,
         guidance=None,
         flow_shift=None,
@@ -272,7 +331,22 @@ class StableDiffusion:
         clip_skip=None,
         strength=None,
         loras=None,
+        init_image=None,
+        mask_image=None,
+        ref_images=None,
+        control_image=None,
+        control_type=None,
+        control_strength=None,
         vae_tiling=False,
+        vae_tiling_target_overlap=None,
+        vae_tiling_tile_size_w=None,
+        vae_tiling_tile_size_h=None,
+        qwen_image_layers=None,
+        circular_x=False,
+        circular_y=False,
+        # --- engine-side and always active ---
+        seed=-1,
+        cfg_scale=None,
         progress_callback=None,
         preview_mode='proj',
         preview_interval=1,
@@ -284,26 +358,19 @@ class StableDiffusion:
 
         Args:
             prompt: The prompt to render.
-            negative_prompt: The negative prompt.
+            negative_prompt: The negative prompt (empty → not sent to the engine).
             width / height: Image size, in pixel space.
             sample_steps: Number of sample steps.
-            sample_method: 'euler', 'euler_a', 'heun', 'dpm2', 'dpmpp_2m', ...
-                (None = model default).
-            scheduler: 'discrete', 'karras', 'exponential', 'sgm_uniform', ...
-                (None = model default).
+            sample_method: Sampling method (SAMPLE_METHODS; minimal mode: ignored).
+            scheduler: Sigma scheduler (SCHEDULERS; minimal mode: ignored).
             seed: RNG seed (< 0 → random).
             batch_count: Number of images per call.
-            cfg_scale: Text CFG (sample.guidance.txt_cfg).
-            image_cfg: Image CFG (sample.guidance.img_cfg).
-            guidance: Distilled guidance for guidance-distilled models
-                like FLUX (sample.guidance.distilled_guidance).
-            flow_shift: Flow shift for SD3.x/Qwen/Wan (None = auto).
-            eta: Noise multiplier (None = auto).
-            sigmas: Custom sigmas, list of floats (strictly decreasing, ends 0.0).
-            clip_skip: Ignore last CLIP layers (None = model default).
-            strength: Denoising strength (meaningful with init images; None = default).
-            loras: [(full_path, multiplier), ...].
-            vae_tiling: Process VAE in tiles (large resolutions).
+            cfg_scale: Text CFG (sample.guidance.txt_cfg) — active.
+            image_cfg / guidance / flow_shift / eta / sigmas / clip_skip /
+                strength / loras / init_image / mask_image / ref_images /
+                control_image / control_type / control_strength / vae_tiling /
+                vae_tiling_* / qwen_image_layers / circular_x / circular_y:
+                accepted but IGNORED in minimal mode (one log line per call).
             progress_callback: Called as progress_callback(stage, completed, total,
                 sample_pass, image_or_None); 'sampling' carries a preview frame
                 (numpy HWC) when previews are enabled.
@@ -312,7 +379,7 @@ class StableDiffusion:
             preview_denoised: Preview denoised (True) or noisy (False) frames.
             cancel_check: Polled while generating; True → cooperative cancel,
                 txt2img returns [].
-            extra_options: Raw {key: value} dict for any other engine key.
+            extra_options: Raw {key: value} dict (passes through unfiltered).
 
         Returns:
             List of numpy HWC uint8 RGB images (empty if cancelled).
@@ -338,10 +405,11 @@ class StableDiffusion:
         # Empty string is an explicit value for the engine — skip it (mirrors CLI).
         if negative_prompt:
             img_opts['negative_prompt'] = negative_prompt
+        if cfg_scale is not None:
+            img_opts['sample.guidance.txt_cfg'] = float(cfg_scale)
         for key, value in (
                 ('sample.method', sample_method),
                 ('sample.scheduler', scheduler),
-                ('sample.guidance.txt_cfg', cfg_scale),
                 ('sample.guidance.img_cfg', image_cfg),
                 ('sample.guidance.distilled_guidance', guidance),
                 ('sample.flow_shift', flow_shift),
@@ -354,8 +422,38 @@ class StableDiffusion:
             img_opts['sample.sigmas'] = [float(s) for s in sigmas]
         if loras:
             img_opts['loras'] = list(loras)
+        if init_image is not None:
+            img_opts['init_image'] = init_image
+        if mask_image is not None:
+            img_opts['mask_image'] = mask_image
+        if ref_images:
+            img_opts['ref_images'] = list(ref_images)
+        if control_image is not None:
+            img_opts['control_image'] = control_image
+            if control_strength is not None:
+                img_opts['control_strength'] = float(control_strength)
+        if control_type:
+            img_opts['control_type'] = control_type
         if vae_tiling:
             img_opts['vae_tiling.enabled'] = True
+            if vae_tiling_target_overlap is not None:
+                img_opts['vae_tiling.target_overlap'] = float(vae_tiling_target_overlap)
+            if vae_tiling_tile_size_w is not None:
+                img_opts['vae_tiling.tile_size_w'] = int(vae_tiling_tile_size_w)
+            if vae_tiling_tile_size_h is not None:
+                img_opts['vae_tiling.tile_size_h'] = int(vae_tiling_tile_size_h)
+        if qwen_image_layers is not None:
+            img_opts['qwen_image_layers'] = int(qwen_image_layers)
+        if circular_x:
+            img_opts['circular_x'] = True
+        if circular_y:
+            img_opts['circular_y'] = True
+        if extra_options:
+            img_opts.update(extra_options)
+
+        # TEST_PHASE: only the minimal generation set reaches the engine;
+        # extra_options is the explicit escape hatch (passes through unfiltered).
+        img_opts = _filter_minimal(img_opts, MINIMAL_IMG_KEYS, 'generation options')
         if extra_options:
             img_opts.update(extra_options)
 
@@ -397,11 +495,6 @@ class StableDiffusion:
 # ===========================================
 # Fooocus glue: aux files, prompt assembly, plain txt2img path
 # ===========================================
-
-# ---------------------------------------------------------------------------
-# Sampler/scheduler mapping (TEMPORARY: not used — minimal options set; will be
-# wired back through per-architecture presets in the UI after the engine works)
-# ---------------------------------------------------------------------------
 
 # --- Fooocus sampler/scheduler → EXACT engine strings (docs/guides/sampling.md;
 # case-sensitive, e.g. 'dpm++2m_sde' with ++; unmapped Fooocus names → model default) ---
@@ -551,9 +644,7 @@ def _get_sd(async_task, base_path, progressbar, force_ctx_opts=None):
         ctx_opts = dict(force_ctx_opts)
     else:
         ctx_opts = _resolve_model_files(async_task, base_path)
-    # TEMPORARY (28.12): минимальный набор — как в рабочем CLI-вызове пользователя
-    # (diffusion-model + vae + llm). rng_type и прочие настройки НЕ передаются —
-    # дефолты движка. Вернём настройки после проверки рантайма.
+    # Класс StableDiffusion фильтрует до минимального набора (MINIMAL_CTX_KEYS).
 
     key = repr(sorted(ctx_opts.items()))
     if _sd is not None and (_sd_key != key or _sd_tag != tag):
@@ -679,7 +770,7 @@ def _map_scheduler(async_task, notices):
 
 
 # ---------------------------------------------------------------------------
-# Main entry (async_worker calls this for every use_sdcpp task)
+# TEST MODE
 # ---------------------------------------------------------------------------
 
 def _find_exact(folder_paths, filename):
@@ -786,6 +877,10 @@ def _process_with_sdcpp_test(async_task, steps, switch, width, height, current_p
     return
 
 
+# ---------------------------------------------------------------------------
+# Main entry (async_worker calls this for every use_sdcpp task)
+# ---------------------------------------------------------------------------
+
 def process_with_sdcpp(async_task, steps, switch, width, height, current_progress,
                        progressbar, save_and_log, yield_result):
     """Plain txt2img path for non-SD/SDXL models. Mirrors the native event
@@ -837,8 +932,7 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
     show_intermediate_results = total_count > 1
     step_share = (100.0 - current_progress) / float(all_steps)
 
-    # --- LoRA: [(full_path, multiplier)] через ключ 'loras'. Теги <lora:...>
-    # вырезаем из промпта, чтобы движок не применил LoRA дважды.
+    # --- LoRA: [(full_path, multiplier)]. Теги <lora:...> вырезаем из промпта.
     loras_for_log = []
     lora_list = []
     for item in async_task.loras:
@@ -853,12 +947,9 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
         for t in tasks:
             t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
 
-    # TEMPORARY (28.12): минимальный набор — зеркало рабочего CLI-вызова пользователя:
-    # diffusion-model + vae + llm; cfg-scale, steps, размер, seed. Сэмплер/шедулер/
-    # clip_skip/distilled_guidance/vae_tiling НЕ передаются — движок берёт свои
-    # дефолты (для Ideogram 4.6: euler, logit_normal, CFG 1). Вернём через пресеты
-    # по архитектуре в UI после проверки рантайма (_map_sampler/_map_scheduler
-    # остаются на будущее).
+    sampler = _map_sampler(async_task, notices)
+    scheduler = _map_scheduler(async_task, notices)
+    fast_guidance = getattr(async_task, 'fast_guidance', None)
 
     for image_id, task in enumerate(tasks):
         if async_task.last_stop == 'stop':
@@ -882,26 +973,28 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
             else:
                 async_task.yields.append(['preview', (int(_base), f'SDCPP {stage} ...', None)])
 
-        # --- plain generation: one simple call per image, minimal options ---
-        gen_kwargs = dict(
+        # --- все параметры из async_task уходят в обёртку; обёртка сама
+        # передаёт движку только минимальный набор (MINIMAL_IMG_KEYS) ---
+        images = sd.txt2img(
             prompt=task['sdcpp_prompt'],
+            negative_prompt=task['sdcpp_negative'],
             width=int(width),
             height=int(height),
             sample_steps=int(steps),
+            sample_method=sampler,
+            scheduler=scheduler,
             seed=int(task['task_seed']),
+            batch_count=1,
             cfg_scale=float(async_task.cfg_scale),
+            guidance=float(fast_guidance) if fast_guidance else None,
+            clip_skip=int(async_task.clip_skip) if async_task.clip_skip and async_task.clip_skip > 1 else None,
+            loras=lora_list or None,
+            vae_tiling=width * height >= 1536 * 1536,
             progress_callback=_progress,
             preview_mode=_PREVIEW_MODE,
             preview_interval=_PREVIEW_INTERVAL,
             cancel_check=lambda: async_task.last_stop is not False,
         )
-        if task['sdcpp_negative']:
-            gen_kwargs['negative_prompt'] = task['sdcpp_negative']
-        if lora_list:
-            gen_kwargs['loras'] = lora_list
-
-        # --- plain generation: one simple call per image ---
-        images = sd.txt2img(**gen_kwargs)
 
         if not images:
             was_stop = async_task.last_stop == 'stop'

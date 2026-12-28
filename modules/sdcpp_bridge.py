@@ -1,20 +1,17 @@
-"""ctypes bindings for libstable-diffusion — the new opaque C API.
+"""Thin ctypes bindings for libstable-diffusion — the new opaque C API.
 
 Stylistic copy of the ctypes layer of william-murray1204/stable-diffusion-cpp-python,
 adapted to the migrated API of leejet/stable-diffusion.cpp (docs/guides/c_api.md,
-section "Migration"):
+section "Migration"): opaque `sd_opt_t` with typed setters, `sd_ctx_create` /
+`sd_generate_image` / opaque `sd_result_t`, mode enums became strings.
 
-- generation parameters are no longer plain structs: opaque `sd_opt_t` with typed
-  setters (sd_opt_set_bool/int/float/string/tensor/floats/loras);
-- contexts are created with `sd_ctx_create`, generation runs through
-  `sd_generate_image` and returns an opaque `sd_result_t` with tensor accessors;
-- sampler/scheduler/preview/RNG/weight-type enums became strings
-  ("String-valued modes" in the C API guide).
+This module has NO parameter policy: `SdCppContext.generate_image(dict)` forwards
+exactly the dict it receives. The parameter surface (all engine keys accepted,
+minimal set forwarded) lives in modules/sdcpp_pipeline.py.
 
 Conventions:
-- Images: numpy HWC uint8 RGB on the Python side, U8 [C, W, H] on the C side
-  (channels first!).
-- A failed setter raises RuntimeError with the engine's sd_get_last_error text.
+- Images: numpy HWC uint8 RGB on the Python side, U8 [C, W, H] on the C side.
+- A failed setter raises RuntimeError with sd_get_last_error text.
 - Callbacks run synchronously on the executing thread and must not raise.
 - Cancellation is cooperative: sd_cancel_generation may be called from any thread.
 """
@@ -68,10 +65,9 @@ SD_CANCEL_RESET = 2          # clear a pending cancellation request
 
 
 # ===========================================
-# String-valued modes (docs/guides/c_api.md)
+# Exact engine string values (docs/guides/sampling.md — case-sensitive)
 # ===========================================
 
-# Exact engine string values (docs/guides/sampling.md — case-sensitive)
 SAMPLE_METHODS = (
     'euler', 'euler_a', 'heun', 'dpm2', 'dpm++2s_a', 'dpm++2m', 'dpm++2mv2',
     'ipndm', 'ipndm_v', 'lcm', 'ddim_trailing', 'tcd', 'res_multistep', 'res_2s',
@@ -143,8 +139,31 @@ class SdLora(Structure):
                 ("path", c_char_p)]
 
 
+# enum sd_log_level_t
+SD_LOG_DEBUG = 0
+SD_LOG_VERBOSE = 1
+SD_LOG_INFO = 2
+SD_LOG_WARN = 3
+SD_LOG_ERROR = 4
+
+_LOG_LEVEL_NAMES = {0: 'DEBUG', 1: 'VERBOSE', 2: 'INFO', 3: 'WARN', 4: 'ERROR'}
+_MIN_LOG_LEVEL = int(os.environ.get('SDCPP_LOG_LEVEL', SD_LOG_INFO))
+
+# typedef void (*sd_log_cb_t)(enum sd_log_level_t level, const char* text, void* data);
+LogCallbackType = ctypes.CFUNCTYPE(None, ctypes.c_int, c_char_p, c_void_p)
+
 # typedef void (*sd_generation_progress_cb_t)(const sd_generation_progress_t* progress, void* data);
 ProgressCallbackType = ctypes.CFUNCTYPE(None, POINTER(SdGenerationProgress), c_void_p)
+
+
+def _engine_log_trampoline(level, text_ptr, _userdata):
+    try:
+        if level < _MIN_LOG_LEVEL:
+            return
+        text = text_ptr.decode('utf-8', 'replace') if text_ptr else ''
+        print(f'[SDCPP] {_LOG_LEVEL_NAMES.get(level, level)}: {text}')
+    except Exception:
+        pass  # callbacks must not throw
 
 
 # ===========================================
@@ -270,6 +289,10 @@ def _declare_prototypes(lib):
     lib.sd_ctx_set_progress_callback.argtypes = [c_void_p, ProgressCallbackType,
                                                  c_void_p, POINTER(SdProgressOptions)]
     lib.sd_ctx_set_progress_callback.restype = c_int
+
+    # SD_API void sd_set_log_callback(sd_log_cb_t sd_log_cb, void* data, bool use_output_thread);
+    lib.sd_set_log_callback.argtypes = [LogCallbackType, c_void_p, c_bool]
+    lib.sd_set_log_callback.restype = None
 
     # Results
     # SD_API size_t sd_result_get_image_count(const sd_result_t* result);
@@ -583,18 +606,23 @@ class SdCppContext:
 # ===========================================
 
 class _LibraryCache:
-    """Single loaded engine library with cached version info."""
+    """Single loaded engine library with cached version info and logging."""
 
     def __init__(self):
         self.lib = None
         self.dll_path = None
         self.version = '?'
         self.commit = '?'
+        self._log_cb = None  # keep the C callback alive
 
     def get(self, dll_path):
         if self.lib is None or self.dll_path != os.path.abspath(dll_path):
             self.lib = load_library(dll_path)
             _declare_prototypes(self.lib)
+            # Route engine logs (stderr by default, invisible in Fooocus console)
+            # through Python print so diagnostics reach the Colab/Windows console.
+            self._log_cb = LogCallbackType(_engine_log_trampoline)
+            self.lib.sd_set_log_callback(self._log_cb, None, c_bool(False))
             self.dll_path = os.path.abspath(dll_path)
             self.version = self.lib.sd_version().decode('utf-8', 'replace')
             self.commit = self.lib.sd_commit().decode('utf-8', 'replace')
