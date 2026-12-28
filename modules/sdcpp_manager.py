@@ -1,40 +1,35 @@
-"""stable-diffusion.cpp engine manager (download / update / verify).
+"""stable-diffusion.cpp engine manager: install / update binaries into `sdcpp/`.
 
 Движок живёт в `sdcpp/` в корне Fooocus_extend. На каждый запуск проверяется
 GitHub releases/latest (релизы непрерывные, тег `master-{N}-{sha7}`); если тег
 сменился — скачивается и заменяется бинарник под текущую ОС/GPU:
 
 - Windows + CUDA: `sd-master-{sha}-bin-win-cuda12-x64.zip` + отдельный
-  `cudart-sd-bin-win-cu12-x64.zip` (CUDA 12.8 runtime DLL).
+  `cudart-sd-bin-win-cu12-x64.zip` (CUDA 12.x runtime DLL).
 - Windows без CUDA: `sd-master-{sha}-bin-win-cpu-x64.zip`.
 - Linux/Colab + CUDA: `sd-master-{sha}-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip`.
 - Linux без CUDA: `...-Ubuntu-24.04-x86_64.zip` (CPU).
 
-MinGW (`mingw/`) — запасной путь CPU-сборки из исходников; в текущей архитектуре
-(собственный ctypes-мост + пребилд-DLL) он не нужен автоматически, ensure_mingw()
-вызывается только из fallback-пути. Источник — WinLibs (GitHub releases, zip).
+Стратегия обновления простая: скачали новые архивы → очистили sdcpp/ (кроме
+самих архивов) → распаковали → проверили магию → записали version.txt.
+Сеть недоступна → работает установленная версия.
 """
 
 import os
-import json
 import shutil
-import zipfile
 import traceback
+import zipfile
 
 import requests
 
 REPO = 'leejet/stable-diffusion.cpp'
 API_LATEST = f'https://api.github.com/repos/{REPO}/releases/latest'
 DOWNLOAD_BASE = f'https://github.com/{REPO}/releases/download'
-MINGW_REPO = 'brechtsanders/winlibs_mingw'
-MINGW_API_LATEST = f'https://api.github.com/repos/{MINGW_REPO}/releases/latest'
 CUDART_ASSET = 'cudart-sd-bin-win-cu12-x64.zip'
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SDCPP_DIR = os.path.join(ROOT, 'sdcpp')
-MINGW_DIR = os.path.join(ROOT, 'mingw')
 VERSION_FILE = os.path.join(SDCPP_DIR, 'version.txt')
-MANIFEST_FILE = os.path.join(SDCPP_DIR, 'manifest.json')
 
 DOWNLOAD_TIMEOUT = 10
 CHUNK = 1024 * 256
@@ -91,19 +86,17 @@ def fetch_latest_tag():
 
 
 def _assets_for(tag):
-    """(url, filename) tuples to download for the current OS/GPU."""
+    """[(url, filename), ...] for the current OS/GPU."""
     # Tag format: master-1352-400a530 → sha is the last segment.
     sha = tag.rsplit('-', 1)[-1]
     if _is_windows():
         engine = f'sd-master-{sha}-bin-win-cuda12-x64.zip' if _has_cuda() \
             else f'sd-master-{sha}-bin-win-cpu-x64.zip'
         items = [(f'{DOWNLOAD_BASE}/{tag}/{engine}', engine)]
-        if _has_cuda():
-            # Runtime DLLs ship separately; downloaded once and reused afterwards.
-            if not os.path.isfile(os.path.join(SDCPP_DIR, 'cudart64_12.dll')) and \
-               not os.path.isfile(os.path.join(SDCPP_DIR, 'cudart64_12*.dll')) and \
-               len([f for f in os.listdir(SDCPP_DIR) if f.startswith('cudart64_')]) == 0:
-                items.append((f'{DOWNLOAD_BASE}/{tag}/{CUDART_ASSET}', CUDART_ASSET))
+        if _has_cuda() and \
+                len([f for f in os.listdir(SDCPP_DIR) if f.startswith('cudart64_')]) == 0:
+            # CUDA runtime DLLs ship separately; downloaded once and reused.
+            items.append((f'{DOWNLOAD_BASE}/{tag}/{CUDART_ASSET}', CUDART_ASSET))
     else:
         if _has_cuda():
             engine = f'sd-master-{sha}-bin-Linux-Ubuntu-24.04-x86_64-cuda12.zip'
@@ -183,158 +176,91 @@ def _verify_engine_file(path):
         return False
 
 
-def _manifest():
-    try:
-        with open(MANIFEST_FILE, 'r', encoding='utf-8') as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
-
-
-def _write_manifest(files):
-    try:
-        with open(MANIFEST_FILE, 'w', encoding='utf-8') as f:
-            json.dump({'files': files}, f, indent=2)
-    except OSError as e:
-        print(f'[SDCPP] Cannot write manifest: {e}')
-
-
-def _remove_tracked_files():
-    manifest = _manifest().get('files', [])
-    for name in manifest:
-        p = os.path.join(SDCPP_DIR, name)
+def _wipe_dir_except(dir_path, keep_names):
+    """Remove every file/subdir in dir_path except the listed names."""
+    for name in os.listdir(dir_path):
+        if name in keep_names:
+            continue
+        p = os.path.join(dir_path, name)
         try:
-            if os.path.isfile(p):
+            if os.path.isdir(p):
+                shutil.rmtree(p)
+            else:
                 os.remove(p)
-        except OSError:
-            pass
-
-
-def _installed_ok():
-    dll = _get_dll_path()
-    return os.path.isfile(dll) and _read_version_file() is not None
+        except OSError as e:
+            print(f'[SDCPP] Cannot remove stale {name}: {e}')
 
 
 def ensure_engine(progress_cb=None, force_update=False):
-    """Проверяет/устанавливает/обновляет движок. Возвращает (dll_path, tag).
+    """Install / update the engine. Returns (dll_path, tag).
 
-    Сеть недоступна → используем установленную версию (если есть); иначе исключение.
-    Ошибка обновления при существующем движке → продолжаем со старой версией.
-    Установленный файл с битой магией (усечён/сломанный симлинк) → пере-скачивание."""
+    - установленная версия с битой магией (усечён/сломанный симлинк) → пере-скачивание;
+    - сеть недоступна → используем установленную версию (если есть), иначе исключение;
+    - ошибка обновления при существующем движке → продолжаем со старой версией.
+    """
     os.makedirs(SDCPP_DIR, exist_ok=True)
+    dll = _get_dll_path()
     current_tag = None
-    if _installed_ok():
-        if _verify_engine_file(_get_dll_path()):
+    if os.path.isfile(dll) and _read_version_file():
+        if _verify_engine_file(dll):
             current_tag = _read_version_file()
         else:
             print('[SDCPP] Installed engine file is corrupted/truncated — will re-download.')
-    latest_tag = None
+
     try:
         latest_tag = fetch_latest_tag()
     except Exception as e:
         print(f'[SDCPP] Cannot check latest release ({e}).')
         if current_tag:
-            return _get_dll_path(), current_tag
+            return dll, current_tag
         raise RuntimeError(
             'stable-diffusion.cpp engine is not installed and GitHub is unreachable. '
-            f'Place engine binaries manually into {SDCPP_DIR} (version.txt with the release tag).')
+            f'Place engine binaries manually into {SDCPP_DIR} '
+            '(version.txt with the release tag).')
 
     if current_tag and current_tag == latest_tag and not force_update:
-        return _get_dll_path(), current_tag
+        return dll, current_tag
 
-    # New release available (or nothing installed): download and replace.
+    # New release available (or nothing installed): download → clean install.
     try:
         if current_tag:
             print(f'[SDCPP] Updating engine: {current_tag} -> {latest_tag}')
         else:
             print(f'[SDCPP] Installing engine: {latest_tag}')
-        assets = _assets_for(latest_tag)
-        tracked = list(_manifest().get('files', []))
-        for url, filename in assets:
-            dest_zip = os.path.join(SDCPP_DIR, filename)
-            _download(url, dest_zip, progress_cb, label=filename)
-        # Extract and track every file for clean future updates.
-        extracted = []
-        for _, filename in assets:
-            _unzip(os.path.join(SDCPP_DIR, filename), SDCPP_DIR)
-            extracted.append(filename)
-            with zipfile.ZipFile(os.path.join(SDCPP_DIR, filename), 'r') as z:
-                extracted += z.namelist()
-        # Remove previous engine files that are not part of the new set (dedup by basename).
-        old_set = {os.path.basename(f) for f in tracked}
-        new_set = {os.path.basename(f) for f in extracted}
-        for name in sorted(old_set - new_set):
-            p = os.path.join(SDCPP_DIR, name)
+
+        zips = []
+        for url, filename in _assets_for(latest_tag):
+            dest = os.path.join(SDCPP_DIR, filename)
+            _download(url, dest, progress_cb, label=filename)
+            zips.append(dest)
+
+        # Clean install: wipe the old engine, keep only the fresh archives.
+        _wipe_dir_except(SDCPP_DIR, {os.path.basename(z) for z in zips})
+        for zip_path in zips:
+            _unzip(zip_path, SDCPP_DIR)
+
+        for zip_path in zips:
             try:
-                if os.path.isfile(p):
-                    os.remove(p)
+                os.remove(zip_path)
             except OSError:
                 pass
-        _write_manifest(extracted)
-        # Clean downloaded zips to save disk (they are large).
-        for _, filename in assets:
-            try:
-                os.remove(os.path.join(SDCPP_DIR, filename))
-            except OSError:
-                pass
-        _write_version_file(latest_tag)
-        dll = _get_dll_path()
+
         if not os.path.isfile(dll):
             raise RuntimeError(f'Engine archive did not contain {_engine_dll_name()}')
         if not _verify_engine_file(dll):
             raise RuntimeError(f'Engine file failed magic check ({dll}) — archive corrupted?')
+
+        _write_version_file(latest_tag)
         return dll, latest_tag
     except Exception as e:
         traceback.print_exc()
-        if current_tag and _installed_ok():
-            print(f'[SDCPP] Update failed ({e}); keeping installed version {current_tag}.')
-            return _get_dll_path(), current_tag
+        if os.path.isfile(dll) and _verify_engine_file(dll) and _read_version_file():
+            print(f'[SDCPP] Update failed ({e}); keeping installed version {_read_version_file()}.')
+            return dll, _read_version_file()
         raise
 
 
 def engine_status():
     """(tag, dll_path, exists) for UI notices."""
-    tag = _read_version_file()
     dll = _get_dll_path()
-    return tag, dll, os.path.isfile(dll)
-
-
-# ---------------------------------------------------------------------------
-# MinGW fallback (dormant: used only for source builds, which option C avoids)
-# ---------------------------------------------------------------------------
-
-def ensure_mingw(progress_cb=None):
-    """Скачать портативный MinGW (WinLibs) в mingw/ — только если он отсутствует.
-
-    Возвращается путь к директории с bin/ или None при ошибке. Вызывается только
-    из fallback-пути (сборка движка из исходников), не на каждом старте.
-    """
-    bin_dirs = []
-    if os.path.isdir(MINGW_DIR):
-        for root_dir, _dirs, files in os.walk(MINGW_DIR):
-            if any(f in files for f in ('gcc.exe', 'x86_64-w64-mingw32-gcc.exe', 'gcc')):
-                bin_dirs.append(root_dir)
-        if bin_dirs:
-            return bin_dirs[0]
-    try:
-        data = _github_json(MINGW_API_LATEST)
-        assets = [a for a in data.get('assets', [])
-                  if a.get('name', '').endswith('.zip') and 'x86_64' in a.get('name', '')]
-        if not assets:
-            raise RuntimeError('No mingw zip asset found in latest WinLibs release.')
-        asset = min(assets, key=lambda a: a.get('size', 1 << 62))
-        url = asset['browser_download_url']
-        dest_zip = os.path.join(MINGW_DIR, asset['name'])
-        _download(url, dest_zip, progress_cb, label=asset['name'])
-        _unzip(dest_zip, MINGW_DIR)
-        try:
-            os.remove(dest_zip)
-        except OSError:
-            pass
-        for root_dir, _dirs, files in os.walk(MINGW_DIR):
-            if any(f in files for f in ('gcc.exe', 'x86_64-w64-mingw32-gcc.exe')):
-                return root_dir
-        return MINGW_DIR
-    except Exception as e:
-        print(f'[SDCPP] MinGW download failed: {e}')
-        return None
+    return _read_version_file(), dll, os.path.isfile(dll)

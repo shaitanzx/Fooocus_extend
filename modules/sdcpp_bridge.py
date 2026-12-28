@@ -1,21 +1,22 @@
-"""Thin ctypes bridge to libstable-diffusion (new opaque API, engine master-1352+).
+"""ctypes bindings for libstable-diffusion — the new opaque C API.
 
-Loads the engine DLL from `sdcpp/` (manager-provided), declares prototypes for the
-new C API (options are key/value opaque objects, results are opaque handles with
-tensor accessors), and exposes:
+Stylistic copy of the ctypes layer of william-murray1204/stable-diffusion-cpp-python,
+adapted to the migrated API of leejet/stable-diffusion.cpp (docs/guides/c_api.md,
+section "Migration"):
 
-- `SdCppEngine`  — library handle (version/commit, context factory)
-- `SdCppContext` — model context: create, generate_image with progress/preview
-  callbacks, cooperative cancel, model option replacement, free
+- generation parameters are no longer plain structs: opaque `sd_opt_t` with typed
+  setters (sd_opt_set_bool/int/float/string/tensor/floats/loras);
+- contexts are created with `sd_ctx_create`, generation runs through
+  `sd_generate_image` and returns an opaque `sd_result_t` with tensor accessors;
+- sampler/scheduler/preview/RNG/weight-type enums became strings
+  ("String-valued modes" in the C API guide).
 
 Conventions:
-- Images are numpy arrays HWC uint8 RGB on the Python side and U8 [C,W,H]
-  tensors on the C side (channels first!).
-- Preview frames are converted inside the callback (borrowed buffers) with an
-  explicit copy.
-- Cancellation: `sd_cancel_generation` is a cooperative flag safe to call from
-  any thread; `SdCppContext.generate(cancel_check=...)` spawns a watchdog thread.
-- All callbacks must not raise; internal exceptions are swallowed and logged.
+- Images: numpy HWC uint8 RGB on the Python side, U8 [C, W, H] on the C side
+  (channels first!).
+- A failed setter raises RuntimeError with the engine's sd_get_last_error text.
+- Callbacks run synchronously on the executing thread and must not raise.
+- Cancellation is cooperative: sd_cancel_generation may be called from any thread.
 """
 
 import os
@@ -25,9 +26,13 @@ import threading
 import numpy as np
 
 from ctypes import (CDLL, POINTER, Structure, byref, c_bool, c_char_p, c_double,
-                    c_float, c_int, c_int64, c_size_t, c_uint8, c_uint64, c_void_p)
+                    c_float, c_int, c_int64, c_size_t, c_uint64, c_void_p)
 
-# --- Status codes (sd_status_t) ---
+
+# ===========================================
+# Status codes (sd_status_t) and cancellation
+# ===========================================
+
 SD_STATUS_OK = 0
 SD_STATUS_INVALID_ARGUMENT = 1
 SD_STATUS_UNKNOWN_KEY = 2
@@ -40,34 +45,72 @@ SD_STATUS_GENERATION_FAILED = 8
 SD_STATUS_BUSY = 9
 SD_STATUS_CANCELLED = 10
 
+SD_STATUS_NAMES = {
+    SD_STATUS_INVALID_ARGUMENT: 'INVALID_ARGUMENT',
+    SD_STATUS_UNKNOWN_KEY: 'UNKNOWN_KEY',
+    SD_STATUS_TYPE_MISMATCH: 'TYPE_MISMATCH',
+    SD_STATUS_OUT_OF_RANGE: 'OUT_OF_RANGE',
+    SD_STATUS_UNSUPPORTED: 'UNSUPPORTED',
+    SD_STATUS_OUT_OF_MEMORY: 'OUT_OF_MEMORY',
+    SD_STATUS_LOAD_FAILED: 'LOAD_FAILED',
+    SD_STATUS_GENERATION_FAILED: 'GENERATION_FAILED',
+    SD_STATUS_BUSY: 'BUSY',
+    SD_STATUS_CANCELLED: 'CANCELLED',
+}
+
+# enum sd_tensor_type_t
 SD_TENSOR_U8 = 1
 
-# --- Cancel modes (sd_cancel_mode_t) ---
-SD_CANCEL_ALL = 0
-SD_CANCEL_NEW_LATENTS = 1
-SD_CANCEL_RESET = 2
+# enum sd_cancel_mode_t
+SD_CANCEL_ALL = 0            # stop as soon as possible
+SD_CANCEL_NEW_LATENTS = 1    # finish the current image, skip the rest of the batch
+SD_CANCEL_RESET = 2          # clear a pending cancellation request
 
 
-# --- Structures (mirror of stable-diffusion.h) ---
+# ===========================================
+# String-valued modes (docs/guides/c_api.md)
+# ===========================================
+
+SAMPLE_METHODS = (
+    'euler', 'euler_a', 'heun', 'dpm2', 'dpm2_ancestral', 'lms', 'dpmpp_2s_a',
+    'dpmpp_2m', 'dpmpp2m_v2', 'dpmpp_2s_ancestral', 'dpmpp_2m_sde', 'dpmpp_3m_sde',
+    'ipndm', 'ipndm_v', 'lcm', 'ddim_trailing', 'ddim', 'tcd', 'res_multistep',
+    'res_2s', 'er_sde', 'ddpm', 'heunpp2', 'uni_pc', 'uni_pc_bh2',
+)
+SCHEDULERS = (
+    'discrete', 'karras', 'exponential', 'ays', 'gits', 'sgm_uniform', 'simple',
+    'smoothstep', 'kl_optimal', 'lcm', 'beta', 'ddim_uniform', 'turbo',
+)
+PREVIEW_MODES = ('none', 'proj', 'tae', 'vae')
+RNG_TYPES = ('std_default', 'cuda', 'cpu', 'auto')
+PREDICTIONS = ('auto', 'eps', 'v', 'edm_v', 'flow', 'flux_flow')
+LORA_APPLY_MODES = ('auto', 'merge', 'forward')
+CACHE_MODES = ('disabled', 'easycache', 'ucache', 'dbcache', 'taylorseer',
+               'cache_dit', 'spectrum')
+
+
+# ===========================================
+# Structures (mirror of include/stable-diffusion.h)
+# ===========================================
 
 class SdProgressFrames(Structure):
+    # typedef struct { int frame_count; const sd_tensor_t* const* frames; } sd_progress_frames_t;
     _fields_ = [("frame_count", c_int),
                 ("frames", POINTER(c_void_p))]
 
 
 class SdSamplingProgress(Structure):
+    # typedef struct { int sample_pass; float step_seconds;
+    #                  sd_progress_frames_t denoised; sd_progress_frames_t noisy; } sd_sampling_progress_t;
     _fields_ = [("sample_pass", c_int),
                 ("step_seconds", c_float),
                 ("denoised", SdProgressFrames),
                 ("noisy", SdProgressFrames)]
 
 
-class SdLoadingProgress(Structure):
-    _fields_ = [("bytes_processed", c_uint64),
-                ("elapsed_seconds", c_float)]
-
-
 class SdGenerationProgress(Structure):
+    # typedef struct { const char* stage; const char* detail; const char* unit;
+    #                  int64_t completed; int64_t total; const void* stage_data; } sd_generation_progress_t;
     _fields_ = [("stage", c_char_p),
                 ("detail", c_char_p),
                 ("unit", c_char_p),
@@ -77,6 +120,7 @@ class SdGenerationProgress(Structure):
 
 
 class SdPreviewOptions(Structure):
+    # typedef struct { const char* mode; int interval; bool denoised; bool noisy; } sd_preview_options_t;
     _fields_ = [("mode", c_char_p),
                 ("interval", c_int),
                 ("denoised", c_bool),
@@ -84,25 +128,29 @@ class SdPreviewOptions(Structure):
 
 
 class SdProgressOptions(Structure):
+    # typedef struct { bool console_progress; sd_preview_options_t preview; } sd_progress_options_t;
     _fields_ = [("console_progress", c_bool),
                 ("preview", SdPreviewOptions)]
 
 
 class SdLora(Structure):
-    # const char* path копируется движком при sd_opt_set_loras — временный
-    # c_char_p безопасен на время вызова.
+    # typedef struct { bool is_high_noise; float multiplier; const char* path; } sd_lora_t;
+    # The engine copies the path on sd_opt_set_loras, so a temporary c_char_p is safe.
     _fields_ = [("is_high_noise", c_bool),
                 ("multiplier", c_float),
                 ("path", c_char_p)]
 
 
+# typedef void (*sd_generation_progress_cb_t)(const sd_generation_progress_t* progress, void* data);
 ProgressCallbackType = ctypes.CFUNCTYPE(None, POINTER(SdGenerationProgress), c_void_p)
 
 
-# --- Tensor conversion helpers ---
+# ===========================================
+# Tensor conversion helpers
+# ===========================================
 
 def _np_to_tensor(lib, arr):
-    """numpy HWC uint8 RGB → sd_tensor_t U8 [C,W,H]."""
+    """numpy HWC uint8 RGB → sd_tensor_t U8 [C, W, H]."""
     arr = np.ascontiguousarray(arr.transpose(2, 1, 0))
     c, w, h = arr.shape
     shape = (c_int64 * 3)(c, w, h)
@@ -111,7 +159,7 @@ def _np_to_tensor(lib, arr):
 
 
 def _tensor_to_np(lib, tensor):
-    """sd_tensor_t U8 [C,W,H] → numpy HWC uint8 RGB (copy)."""
+    """sd_tensor_t U8 [C, W, H] → numpy HWC uint8 RGB (copy)."""
     c = lib.sd_tensor_dim(tensor, 0)
     w = lib.sd_tensor_dim(tensor, 1)
     h = lib.sd_tensor_dim(tensor, 2)
@@ -121,7 +169,9 @@ def _tensor_to_np(lib, tensor):
     return np.frombuffer(raw, dtype=np.uint8).reshape(c, w, h).transpose(2, 1, 0).copy()
 
 
-# --- Library loader ---
+# ===========================================
+# Library loader
+# ===========================================
 
 def load_library(dll_path):
     """CDLL with dependency directories registered (Windows) / preloaded (Linux)."""
@@ -142,18 +192,133 @@ def load_library(dll_path):
     return CDLL(dll_path)
 
 
-# --- Option wrapper ---
+def _declare_prototypes(lib):
+    """argtypes/restype for every function we call (C prototypes in comments)."""
+
+    # SD_API const char* sd_version(void);
+    lib.sd_version.restype = c_char_p
+    # SD_API const char* sd_commit(void);
+    lib.sd_commit.restype = c_char_p
+    # SD_API const char* sd_get_last_error(void);
+    lib.sd_get_last_error.restype = c_char_p
+    # SD_API const char* sd_get_system_info(void);
+    lib.sd_get_system_info.restype = c_char_p
+    # SD_API const char* sd_get_model_version_name(const sd_ctx_t* sd_ctx);
+    lib.sd_get_model_version_name.argtypes = [c_void_p]
+    lib.sd_get_model_version_name.restype = c_char_p
+
+    # SD_API sd_ctx_opt_t* sd_ctx_opt_create(void);
+    lib.sd_ctx_opt_create.restype = c_void_p
+    # SD_API sd_img_gen_opt_t* sd_img_gen_opt_create(void);
+    lib.sd_img_gen_opt_create.restype = c_void_p
+    # SD_API void sd_opt_free(sd_opt_t* params);
+    lib.sd_opt_free.argtypes = [c_void_p]
+    lib.sd_opt_free.restype = None
+
+    for name, value_type in (
+            ('sd_opt_set_bool', c_bool),
+            ('sd_opt_set_int', c_int64),
+            ('sd_opt_set_float', c_double),
+            ('sd_opt_set_string', c_char_p)):
+        fn = getattr(lib, name)
+        fn.argtypes = [c_void_p, c_char_p, value_type]
+        fn.restype = c_int
+
+    # SD_API sd_status_t sd_opt_set_tensor(sd_opt_t*, const char*, const sd_tensor_t*);
+    lib.sd_opt_set_tensor.argtypes = [c_void_p, c_char_p, c_void_p]
+    lib.sd_opt_set_tensor.restype = c_int
+    # SD_API sd_status_t sd_opt_set_tensors(sd_opt_t*, const char*, const sd_tensor_t* const*, size_t);
+    lib.sd_opt_set_tensors.argtypes = [c_void_p, c_char_p, POINTER(c_void_p), c_size_t]
+    lib.sd_opt_set_tensors.restype = c_int
+    # SD_API sd_status_t sd_opt_set_floats(sd_opt_t*, const char*, const float*, size_t);
+    lib.sd_opt_set_floats.argtypes = [c_void_p, c_char_p, POINTER(c_float), c_size_t]
+    lib.sd_opt_set_floats.restype = c_int
+    # SD_API sd_status_t sd_opt_set_loras(sd_opt_t*, const char*, const sd_lora_t*, size_t);
+    lib.sd_opt_set_loras.argtypes = [c_void_p, c_char_p, POINTER(SdLora), c_size_t]
+    lib.sd_opt_set_loras.restype = c_int
+    # SD_API sd_status_t sd_opt_unset(sd_opt_t* params, const char* key);
+    lib.sd_opt_unset.argtypes = [c_void_p, c_char_p]
+    lib.sd_opt_unset.restype = c_int
+
+    # SD_API sd_status_t sd_ctx_create(const sd_ctx_opt_t* params, sd_ctx_t** ctx_out);
+    lib.sd_ctx_create.argtypes = [c_void_p, POINTER(c_void_p)]
+    lib.sd_ctx_create.restype = c_int
+    # SD_API void sd_ctx_free(sd_ctx_t* ctx);
+    lib.sd_ctx_free.argtypes = [c_void_p]
+    lib.sd_ctx_free.restype = None
+    # SD_API sd_status_t sd_ctx_set_model_options(sd_ctx_t* ctx, const sd_ctx_opt_t* params);
+    lib.sd_ctx_set_model_options.argtypes = [c_void_p, c_void_p]
+    lib.sd_ctx_set_model_options.restype = c_int
+    # SD_API sd_status_t sd_ctx_preload_models(sd_ctx_t* ctx);
+    lib.sd_ctx_preload_models.argtypes = [c_void_p]
+    lib.sd_ctx_preload_models.restype = c_int
+    # SD_API bool sd_ctx_supports_image_generation(const sd_ctx_t* sd_ctx);
+    lib.sd_ctx_supports_image_generation.argtypes = [c_void_p]
+    lib.sd_ctx_supports_image_generation.restype = c_bool
+
+    # SD_API sd_status_t sd_generate_image(sd_ctx_t*, const sd_img_gen_opt_t*, sd_result_t**);
+    lib.sd_generate_image.argtypes = [c_void_p, c_void_p, POINTER(c_void_p)]
+    lib.sd_generate_image.restype = c_int
+    # SD_API void sd_cancel_generation(sd_ctx_t* sd_ctx, enum sd_cancel_mode_t mode);
+    lib.sd_cancel_generation.argtypes = [c_void_p, c_int]
+    lib.sd_cancel_generation.restype = None
+
+    # SD_API sd_status_t sd_ctx_set_progress_callback(sd_ctx_t*, sd_generation_progress_cb_t,
+    #                                                 void* userdata, const sd_progress_options_t*);
+    lib.sd_ctx_set_progress_callback.argtypes = [c_void_p, ProgressCallbackType,
+                                                 c_void_p, POINTER(SdProgressOptions)]
+    lib.sd_ctx_set_progress_callback.restype = c_int
+
+    # Results
+    # SD_API size_t sd_result_get_image_count(const sd_result_t* result);
+    lib.sd_result_get_image_count.argtypes = [c_void_p]
+    lib.sd_result_get_image_count.restype = c_size_t
+    # SD_API const sd_tensor_t* sd_result_get_image(const sd_result_t* result, size_t index);
+    lib.sd_result_get_image.argtypes = [c_void_p, c_size_t]
+    lib.sd_result_get_image.restype = c_void_p
+    # SD_API const char* sd_result_get_generation_info(const sd_result_t* result, size_t index);
+    lib.sd_result_get_generation_info.argtypes = [c_void_p, c_size_t]
+    lib.sd_result_get_generation_info.restype = c_char_p
+    # SD_API void sd_result_free(sd_result_t* result);
+    lib.sd_result_free.argtypes = [c_void_p]
+    lib.sd_result_free.restype = None
+
+    # Tensors
+    # SD_API sd_tensor_t* sd_tensor_create(sd_tensor_type_t, size_t, const int64_t*, const void*, size_t);
+    lib.sd_tensor_create.argtypes = [c_int, c_size_t, POINTER(c_int64), c_void_p, c_size_t]
+    lib.sd_tensor_create.restype = c_void_p
+    # SD_API void sd_tensor_free(sd_tensor_t* tensor);
+    lib.sd_tensor_free.argtypes = [c_void_p]
+    lib.sd_tensor_free.restype = None
+    # SD_API sd_tensor_t* sd_tensor_retain(const sd_tensor_t* tensor);
+    lib.sd_tensor_retain.argtypes = [c_void_p]
+    lib.sd_tensor_retain.restype = c_void_p
+    # SD_API int64_t sd_tensor_dim(const sd_tensor_t* tensor, size_t axis);
+    lib.sd_tensor_dim.argtypes = [c_void_p, c_size_t]
+    lib.sd_tensor_dim.restype = c_int64
+    # SD_API size_t sd_tensor_byte_size(const sd_tensor_t* tensor);
+    lib.sd_tensor_byte_size.argtypes = [c_void_p]
+    lib.sd_tensor_byte_size.restype = c_size_t
+    # SD_API const void* sd_tensor_data(const sd_tensor_t* tensor);
+    lib.sd_tensor_data.argtypes = [c_void_p]
+    lib.sd_tensor_data.restype = c_void_p
+
+
+# ===========================================
+# Options (opaque sd_opt_t)
+# ===========================================
 
 class SdOptions:
-    """Opaque sd_opt_t with key/value setters. Chainable; raises on status errors."""
+    """Opaque sd_opt_t with typed setters. Chainable; raises on status errors."""
 
-    def __init__(self, lib, ptr):
+    def __init__(self, lib, create_function):
         self.lib = lib
-        self.ptr = ptr
+        self.ptr = create_function()
 
     def _check(self, status):
         if status != SD_STATUS_OK:
-            raise RuntimeError(f'sd_opt_set failed ({status}): {self.lib.sd_get_last_error()}')
+            name = SD_STATUS_NAMES.get(status, str(status))
+            raise RuntimeError(f'sd_opt_set failed ({name}): {self.lib.sd_get_last_error()}')
         return self
 
     def set_bool(self, key, value):
@@ -171,19 +336,19 @@ class SdOptions:
     def set_tensor(self, key, np_array):
         t = _np_to_tensor(self.lib, np_array)
         try:
+            # The option retains the tensor after a successful setter; free ours regardless.
             return self._check(self.lib.sd_opt_set_tensor(self.ptr, key.encode(), t))
         finally:
-            # Options retain the tensor after a successful setter; free ours regardless.
             self.lib.sd_tensor_free(t)
 
     def set_tensors(self, key, np_arrays):
-        arrs = [np.ascontiguousarray(a.transpose(2, 1, 0)) for a in np_arrays]
         tensors = []
-        for arr in arrs:
+        for arr in np_arrays:
+            arr = np.ascontiguousarray(arr.transpose(2, 1, 0))
             c, w, h = arr.shape
             shape = (c_int64 * 3)(c, w, h)
-            tensors.append(self.lib.sd_tensor_create(SD_TENSOR_U8, 3, shape,
-                                                     arr.ctypes.data_as(c_void_p), c_size_t(arr.size)))
+            tensors.append(self.lib.sd_tensor_create(
+                SD_TENSOR_U8, 3, shape, arr.ctypes.data_as(c_void_p), c_size_t(arr.size)))
         try:
             arr_t = (c_void_p * len(tensors))(*tensors)
             return self._check(self.lib.sd_opt_set_tensors(self.ptr, key.encode(), arr_t, len(tensors)))
@@ -191,10 +356,13 @@ class SdOptions:
             for t in tensors:
                 self.lib.sd_tensor_free(t)
 
-    def set_loras(self, key, items):
-        """items: [(full_path, multiplier), ...] → sd_lora_t (is_high_noise=False).
+    def set_floats(self, key, values):
+        """list of floats → sd_opt_set_floats (sample.sigmas, hires.sigmas)."""
+        arr = (c_float * len(values))(*[float(v) for v in values])
+        return self._check(self.lib.sd_opt_set_floats(self.ptr, key.encode(), arr, len(values)))
 
-        Движок копирует пути при вызове — временные структуры безопасны."""
+    def set_loras(self, key, items):
+        """items: [(full_path, multiplier), ...] → sd_lora_t (is_high_noise=False)."""
         structs = [SdLora(c_bool(False), c_float(float(mult)), str(path).encode())
                    for path, mult in items]
         arr = (SdLora * len(structs))(*structs)
@@ -206,140 +374,67 @@ class SdOptions:
             self.ptr = None
 
 
-# --- High-level API ---
+def set_option(opt, key, value):
+    """Dispatch one key/value pair to the typed setter by the Python type.
 
-class SdCppEngine:
-    """Loaded library + version info + context factory."""
+    bool → bool, int → int, float → float, numpy array → tensor,
+    list of (path, multiplier) → loras ('loras' key), list of numbers → floats
+    (sample.sigmas / hires.sigmas), everything else → string.
+    None means "leave the engine default" (the key is not set)."""
+    if value is None:
+        return
+    if isinstance(value, bool):
+        opt.set_bool(key, value)
+    elif isinstance(value, int):
+        opt.set_int(key, value)
+    elif isinstance(value, float):
+        opt.set_float(key, value)
+    elif isinstance(value, np.ndarray):
+        opt.set_tensor(key, value)
+    elif isinstance(value, (list, tuple)):
+        if key == 'loras':
+            opt.set_loras(key, list(value))
+        elif value and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in value):
+            opt.set_floats(key, value)
+        else:
+            raise ValueError(f'Cannot convert {key!r} value {value!r} to an engine option '
+                             '(expected a list of numbers or lora (path, multiplier) pairs)')
+    else:
+        opt.set_string(key, str(value))
 
-    def __init__(self, dll_path):
-        self.dll_path = dll_path
-        self.lib = load_library(dll_path)
-        self._declare()
 
-    def _declare(self):
-        lib = self.lib
-        lib.sd_version.restype = c_char_p
-        lib.sd_commit.restype = c_char_p
-        lib.sd_get_last_error.restype = c_char_p
-        lib.sd_get_system_info.restype = c_char_p
-        lib.sd_get_model_version_name.restype = c_char_p
-        lib.sd_ctx_opt_create.restype = c_void_p
-        lib.sd_img_gen_opt_create.restype = c_void_p
-        lib.sd_opt_set_bool.argtypes = [c_void_p, c_char_p, c_bool]
-        lib.sd_opt_set_bool.restype = c_int
-        lib.sd_opt_set_int.argtypes = [c_void_p, c_char_p, c_int64]
-        lib.sd_opt_set_int.restype = c_int
-        lib.sd_opt_set_float.argtypes = [c_void_p, c_char_p, c_double]
-        lib.sd_opt_set_float.restype = c_int
-        lib.sd_opt_set_string.argtypes = [c_void_p, c_char_p, c_char_p]
-        lib.sd_opt_set_string.restype = c_int
-        lib.sd_opt_set_tensor.argtypes = [c_void_p, c_char_p, c_void_p]
-        lib.sd_opt_set_tensor.restype = c_int
-        lib.sd_opt_set_tensors.argtypes = [c_void_p, c_char_p, POINTER(c_void_p), c_size_t]
-        lib.sd_opt_set_tensors.restype = c_int
-        lib.sd_opt_set_loras.argtypes = [c_void_p, c_char_p, POINTER(SdLora), c_size_t]
-        lib.sd_opt_set_loras.restype = c_int
-        lib.sd_opt_set_floats.argtypes = [c_void_p, c_char_p, POINTER(c_float), c_size_t]
-        lib.sd_opt_set_floats.restype = c_int
-        lib.sd_opt_unset.argtypes = [c_void_p, c_char_p]
-        lib.sd_opt_unset.restype = c_int
-        lib.sd_opt_free.argtypes = [c_void_p]
-        lib.sd_opt_free.restype = None
-        lib.sd_ctx_create.argtypes = [c_void_p, POINTER(c_void_p)]
-        lib.sd_ctx_create.restype = c_int
-        lib.sd_ctx_free.argtypes = [c_void_p]
-        lib.sd_ctx_free.restype = None
-        lib.sd_ctx_set_model_options.argtypes = [c_void_p, c_void_p]
-        lib.sd_ctx_set_model_options.restype = c_int
-        lib.sd_ctx_preload_models.argtypes = [c_void_p]
-        lib.sd_ctx_preload_models.restype = c_int
-        lib.sd_generate_image.argtypes = [c_void_p, c_void_p, POINTER(c_void_p)]
-        lib.sd_generate_image.restype = c_int
-        lib.sd_ctx_supports_image_generation.argtypes = [c_void_p]
-        lib.sd_ctx_supports_image_generation.restype = c_bool
-        lib.sd_cancel_generation.argtypes = [c_void_p, c_int]
-        lib.sd_cancel_generation.restype = None
-        lib.sd_result_get_image_count.argtypes = [c_void_p]
-        lib.sd_result_get_image_count.restype = c_size_t
-        lib.sd_result_get_image.argtypes = [c_void_p, c_size_t]
-        lib.sd_result_get_image.restype = c_void_p
-        lib.sd_result_get_generation_info.argtypes = [c_void_p, c_size_t]
-        lib.sd_result_get_generation_info.restype = c_char_p
-        lib.sd_result_free.argtypes = [c_void_p]
-        lib.sd_result_free.restype = None
-        lib.sd_ctx_set_progress_callback.argtypes = [c_void_p, ProgressCallbackType,
-                                                     c_void_p, POINTER(SdProgressOptions)]
-        lib.sd_ctx_set_progress_callback.restype = c_int
-        lib.sd_tensor_create.argtypes = [c_int, c_size_t, POINTER(c_int64), c_void_p, c_size_t]
-        lib.sd_tensor_create.restype = c_void_p
-        lib.sd_tensor_free.argtypes = [c_void_p]
-        lib.sd_tensor_free.restype = None
-        lib.sd_tensor_retain.argtypes = [c_void_p]
-        lib.sd_tensor_retain.restype = c_void_p
-        lib.sd_tensor_dim.argtypes = [c_void_p, c_size_t]
-        lib.sd_tensor_dim.restype = c_int64
-        lib.sd_tensor_byte_size.argtypes = [c_void_p]
-        lib.sd_tensor_byte_size.restype = c_size_t
-        lib.sd_tensor_data.argtypes = [c_void_p]
-        lib.sd_tensor_data.restype = c_void_p
-
-    def version_info(self):
-        v = self.lib.sd_version()
-        c = self.lib.sd_commit()
-        return (v.decode('utf-8', 'replace') if v else '?',
-                c.decode('utf-8', 'replace') if c else '?')
-
-    def create_context(self, ctx_options: dict, progress_cb=None, preview_mode='none',
-                       preview_interval=1, preview_denoised=True):
-        return SdCppContext(self, ctx_options, progress_cb, preview_mode,
-                            preview_interval, preview_denoised)
-
+# ===========================================
+# Context (opaque sd_ctx_t)
+# ===========================================
 
 class SdCppContext:
     """One loaded model. Recreate (or set_model_options) to switch models."""
 
-    def __init__(self, engine: SdCppEngine, ctx_options: dict, progress_cb=None,
-                 preview_mode='none', preview_interval=1, preview_denoised=True):
-        self.engine = engine
-        self.lib = engine.lib
+    def __init__(self, lib, ctx_options):
+        self.lib = lib
         self.ctx = None
         self._progress_ref = None
-        opt = SdOptions(self.lib, self.lib.sd_ctx_opt_create())
+        opt = SdOptions(lib, lib.sd_ctx_opt_create)
         try:
-            for k, v in ctx_options.items():
-                self._set_key(opt, k, v)
+            for key, value in ctx_options.items():
+                set_option(opt, key, value)
             ctx = c_void_p()
             status = self.lib.sd_ctx_create(opt.ptr, byref(ctx))
             if status != SD_STATUS_OK:
-                raise RuntimeError(
-                    f'sd_ctx_create failed ({status}): {self.lib.sd_get_last_error()}')
+                name = SD_STATUS_NAMES.get(status, str(status))
+                raise RuntimeError(f'sd_ctx_create failed ({name}): {self.lib.sd_get_last_error()}')
             self.ctx = ctx
         finally:
             opt.free()
-        if progress_cb is not None:
-            self._register_progress(progress_cb, preview_mode, preview_interval,
-                                    preview_denoised)
 
-    @staticmethod
-    def _set_key(opt, key, value):
-        if value is None:
-            return
-        if key == 'loras' and isinstance(value, list):
-            opt.set_loras(key, value)   # [(full_path, multiplier)] → sd_lora_t
-            return
-        if isinstance(value, bool):
-            opt.set_bool(key, value)
-        elif isinstance(value, int):
-            opt.set_int(key, value)
-        elif isinstance(value, float):
-            opt.set_float(key, value)
-        elif isinstance(value, np.ndarray):
-            opt.set_tensor(key, value)
-        else:
-            opt.set_string(key, str(value))
+    # --- progress / preview ---
 
-    def _register_progress(self, progress_cb, preview_mode, preview_interval, preview_denoised):
-        """progress_cb(stage, completed, total, sample_pass, image_or_None)."""
+    def set_progress_callback(self, progress_cb, preview_mode='proj', preview_interval=1,
+                              preview_denoised=True):
+        """Register (or replace) the progress callback while idle.
+
+        progress_cb(stage, completed, total, sample_pass, image_or_None).
+        Pass progress_cb=None to clear the registration (restores console progress)."""
 
         def trampoline(prog_ptr, _userdata):
             try:
@@ -357,29 +452,34 @@ class SdCppContext:
             except Exception as e:  # callbacks must not throw
                 print(f'[SDCPP] progress callback error: {e}')
 
-        self._progress_ref = ProgressCallbackType(trampoline)
-        opts = SdProgressOptions()
-        opts.console_progress = False
-        opts.preview.mode = None if preview_mode in (None, 'none') else preview_mode.encode()
-        opts.preview.interval = int(preview_interval)
-        opts.preview.denoised = bool(preview_denoised)
-        opts.preview.noisy = False
-        status = self.lib.sd_ctx_set_progress_callback(self.ctx, self._progress_ref,
-                                                       None, byref(opts))
-        if status != SD_STATUS_OK:
-            print(f'[SDCPP] progress registration failed ({status}): {self.lib.sd_get_last_error()}')
+        if progress_cb is None:
             self._progress_ref = None
+            status = self.lib.sd_ctx_set_progress_callback(self.ctx, ProgressCallbackType(), None, None)
+        else:
+            self._progress_ref = ProgressCallbackType(trampoline)
+            opts = SdProgressOptions()
+            opts.console_progress = False
+            opts.preview.mode = None if preview_mode in (None, 'none') else preview_mode.encode()
+            opts.preview.interval = int(preview_interval)
+            opts.preview.denoised = bool(preview_denoised)
+            opts.preview.noisy = False
+            status = self.lib.sd_ctx_set_progress_callback(self.ctx, self._progress_ref,
+                                                           None, byref(opts))
+        if status != SD_STATUS_OK:
+            name = SD_STATUS_NAMES.get(status, str(status))
+            print(f'[SDCPP] progress registration failed ({name}): {self.lib.sd_get_last_error()}')
 
-    def generate(self, img_options: dict, cancel_check=None):
+    # --- generation ---
+
+    def generate_image(self, img_options, cancel_check=None):
         """Run one generation. Returns (images: list[np HWC], infos: list[str|None]).
 
         `cancel_check` is polled by a watchdog thread; when it returns True the
-        generation is cancelled cooperatively (SD_CANCEL_ALL).
-        """
-        opt = SdOptions(self.lib, self.lib.sd_img_gen_opt_create())
+        generation is cancelled cooperatively (SD_CANCEL_ALL) and ([], []) returns."""
+        opt = SdOptions(self.lib, self.lib.sd_img_gen_opt_create)
         try:
-            for k, v in img_options.items():
-                self._set_key(opt, k, v)
+            for key, value in img_options.items():
+                set_option(opt, key, value)
         except Exception:
             opt.free()
             raise
@@ -410,43 +510,49 @@ class SdCppContext:
         if status == SD_STATUS_CANCELLED:
             return [], []
         if status != SD_STATUS_OK:
-            raise RuntimeError(f'sd_generate_image failed ({status}): {self.lib.sd_get_last_error()}')
+            name = SD_STATUS_NAMES.get(status, str(status))
+            last = self.lib.sd_get_last_error()
+            last = last.decode('utf-8', 'replace') if last else '?'
+            raise RuntimeError(f'sd_generate_image failed ({name}): {last} '
+                               f'[engine {get_version()} ({get_commit()})]')
         if not result.value:
             return [], []
 
         images, infos = [], []
         try:
-            count = self.lib.sd_result_get_image_count(result)
-            for i in range(count):
-                tensor = self.lib.sd_result_get_image(result, i)
-                images.append(_tensor_to_np(self.lib, tensor))
+            for i in range(self.lib.sd_result_get_image_count(result)):
+                images.append(_tensor_to_np(self.lib, self.lib.sd_result_get_image(result, i)))
                 info = self.lib.sd_result_get_generation_info(result, i)
                 infos.append(info.decode('utf-8', 'replace') if info else None)
         finally:
             self.lib.sd_result_free(result)
         return images, infos
 
+    # --- management ---
+
     def cancel(self, mode=SD_CANCEL_ALL):
         if self.ctx:
             self.lib.sd_cancel_generation(self.ctx, int(mode))
 
-    def set_model_options(self, ctx_options: dict):
+    def set_model_options(self, ctx_options):
         """Replace the model configuration while idle (sd_ctx_set_model_options)."""
-        opt = SdOptions(self.lib, self.lib.sd_ctx_opt_create())
+        opt = SdOptions(self.lib, self.lib.sd_ctx_opt_create)
         try:
-            for k, v in ctx_options.items():
-                self._set_key(opt, k, v)
+            for key, value in ctx_options.items():
+                set_option(opt, key, value)
             status = self.lib.sd_ctx_set_model_options(self.ctx, opt.ptr)
             if status != SD_STATUS_OK:
-                raise RuntimeError(
-                    f'sd_ctx_set_model_options failed ({status}): {self.lib.sd_get_last_error()}')
+                name = SD_STATUS_NAMES.get(status, str(status))
+                raise RuntimeError(f'sd_ctx_set_model_options failed ({name}): '
+                                   f'{self.lib.sd_get_last_error()}')
         finally:
             opt.free()
 
     def preload_models(self):
         status = self.lib.sd_ctx_preload_models(self.ctx)
         if status != SD_STATUS_OK:
-            raise RuntimeError(f'preload failed ({status}): {self.lib.sd_get_last_error()}')
+            name = SD_STATUS_NAMES.get(status, str(status))
+            raise RuntimeError(f'preload failed ({name}): {self.lib.sd_get_last_error()}')
 
     def supports_image_generation(self):
         return bool(self.lib.sd_ctx_supports_image_generation(self.ctx))
@@ -468,3 +574,39 @@ class SdCppContext:
             self.free()
         except Exception:
             pass
+
+
+# ===========================================
+# Library cache (one engine instance per process)
+# ===========================================
+
+class _LibraryCache:
+    """Single loaded engine library with cached version info."""
+
+    def __init__(self):
+        self.lib = None
+        self.dll_path = None
+        self.version = '?'
+        self.commit = '?'
+
+    def get(self, dll_path):
+        if self.lib is None or self.dll_path != os.path.abspath(dll_path):
+            self.lib = load_library(dll_path)
+            _declare_prototypes(self.lib)
+            self.dll_path = os.path.abspath(dll_path)
+            self.version = self.lib.sd_version().decode('utf-8', 'replace')
+            self.commit = self.lib.sd_commit().decode('utf-8', 'replace')
+        return self.lib
+
+
+load_library_cache = _LibraryCache()
+
+
+def get_version():
+    """Cached sd_version() string of the loaded engine."""
+    return load_library_cache.version
+
+
+def get_commit():
+    """Cached sd_commit() string of the loaded engine."""
+    return load_library_cache.commit

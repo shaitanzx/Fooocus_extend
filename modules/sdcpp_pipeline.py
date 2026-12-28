@@ -1,20 +1,23 @@
-"""Generation path for non-native architectures (Flux, SD3, Qwen, ...) via
-stable-diffusion.cpp (engine binaries in `sdcpp/`, own ctypes bridge).
+"""High-level StableDiffusion wrapper + plain txt2img path for Fooocus.
 
-Фаза 1 (28.12): txt2img (prompt/negative/steps/cfg/sampler/scheduler/seed/batch/
-размер/LoRA-теги) с полным прогрессом, preview и Stop. Vary/Upscale, Fooocus-
-inpaint, ControlNet, Enhance/ADetailer, InstantID/PhotoMaker, refiner — не
-поддерживаются движком в этом виде; пользователь получает явные notice'ы через
-async_task.model_fallback_notices (webui показывает как gr.Info). Пиксельная
-пост-обработка (NSFW-цензура, FaceEnhancer, сохранение с метаданными)
-зеркалит нативный поток через переданные замыкания async_worker.
+Stylistic copy of william-murray1204/stable-diffusion-cpp-python (class
+`StableDiffusion`, simple keyword-argument generation calls), adapted to the
+migrated opaque C API of leejet/stable-diffusion.cpp:
 
-Aux-файлы (решение пользователя 28.12): t5xxl/clip_l/clip_g/llm — в
-models/embeddings/, VAE — в models/vae/. Поиск по паттернам имени файла.
+- all mode parameters (samplers, schedulers, preview, RNG, weight types) are
+  STRINGS; an unset option keeps the engine default;
+- the wrapper builds key/value option dicts; the ctypes layer is in
+  modules/sdcpp_bridge.py, engine install/update in modules/sdcpp_manager.py.
+
+Scope: PLAIN GENERATION ONLY (txt2img). Vary/Upscale/Inpaint/ControlNet/
+Enhance/InstantID/PhotoMaker/refiner are not wired — the user gets explicit
+notices via async_task.model_fallback_notices. Pixel post-processing mirrors
+the native flow: NSFW blackout + save_and_log + yield_result.
 """
 
 import os
 import re
+import inspect
 import random
 
 import numpy as np
@@ -22,7 +25,7 @@ import numpy as np
 from modules import config, model_family
 from modules.constants import MAX_SEED
 from modules.sdcpp_manager import ensure_engine
-from modules.sdcpp_bridge import SdCppEngine, SdCppContext
+from modules.sdcpp_bridge import load_library_cache, SdCppContext
 
 from modules.util import (apply_wildcards, get_file_from_folder_list,
                           remove_empty_str)
@@ -34,19 +37,339 @@ try:
 except Exception:
     translate = None
 
-# --- Engine/context cache (module-level; worker is single-threaded for generation) ---
-_engine = None
-_engine_tag = None
-_context = None
-_context_key = None
-_generation_cb = {'cb': None}   # per-generation progress handler (see trampoline)
 
-# --- Пресеты по архитектуре — ПОЗЖЕ (решение пользователя 28.12): будут
-# переключаться в интерфейсе, параметры придут через async_task. Сейчас движку
-# передаются значения из async_task; незаданные ключи движок берёт из своих
-# дефолтов (для Flux/SD3/Qwen они архитектурно-корректны). Референс будущих
-# пресетов: FLUX cfg 1.0 + distilled guidance 3.5; SD3.5 cfg 4.5; QWEN cfg 2.5
-# + flow_shift 3 (см. docs/models/*.md движка).
+# ===========================================
+# High-level wrapper (stable-diffusion-cpp-python style)
+# ===========================================
+
+class StableDiffusion:
+    """High-level wrapper for a stable-diffusion.cpp model (opaque C API).
+
+    Example (mirrors the stable-diffusion-cpp-python README):
+
+        >>> sd = StableDiffusion(dll_path, model_path="model.safetensors")
+        >>> images = sd.txt2img(prompt="a lovely cat", width=1024, height=1024)
+        >>> images[0].shape          # (H, W, 3) uint8 numpy array
+
+    Unset (None) options keep the engine default ("Unset keys retain existing
+    model-loading and generation defaults" — docs/guides/c_api.md).
+
+    Complete engine key reference (key — setter type — operation):
+
+    Context keys (__init__ / set_model_options / extra_options):
+        model_path, diffusion_model_path, high_noise_diffusion_model_path,
+        uncond_diffusion_model_path — string — context;
+        vae_path, taesd_path, clip_l_path, clip_g_path, clip_vision_path,
+        t5xxl_path, llm_path, llm_vision_path, control_net_path,
+        embeddings_connectors_path, audio_encoder_path, audio_vae_path,
+        tokenizer, tensor_type_rules, model_args, backend, params_backend,
+        rpc_servers — string — context;
+        wtype, prediction, vae_format, lora_apply_mode, rng_type,
+        sampler_rng_type, flash_attn_mode, attn_type, linear_type,
+        segmented_compute, split_mode — string — context;
+        n_threads, conditioning_cache_size — int — context;
+        flash_attn, diffusion_flash_attn, sage_attn, batched_cfg, auto_fit,
+        enable_mmap, eager_load, run_once, disable_prefetch,
+        force_sdxl_vae_conv_scale, dry_run — bool — context;
+        attn_scale, linear_scale, max_ram, max_vram — float/string — context.
+
+    Image keys (txt2img / extra_options):
+        prompt, negative_prompt — string; width, height, seed (int64),
+        batch_count, clip_skip, qwen_image_layers — int;
+        strength — float [0..1];
+        sample.steps — int; sample.method / sample.scheduler — string
+        (SAMPLE_METHODS / SCHEDULERS in sdcpp_bridge);
+        sample.guidance.txt_cfg, sample.guidance.img_cfg,
+        sample.guidance.distilled_guidance, sample.eta, sample.flow_shift —
+        float; sample.sigmas — floats (strictly decreasing, ends with 0.0);
+        sample.args — string;
+        loras — list of (path, multiplier);
+        init_image, mask_image, control_image — tensor (HWC uint8 numpy);
+        ref_images — tensors; control_type, control_strength;
+        circular_x, circular_y — bool;
+        vae_tiling.enabled, vae_tiling.tile_size_w, vae_tiling.tile_size_h,
+        vae_tiling.target_overlap, vae_tiling.rel_size_w, vae_tiling.rel_size_h,
+        vae_tiling.temporal_tiling, vae_tiling.extra_tiling_args;
+        cache.mode + cache.reuse_threshold, cache.start_percent,
+        cache.end_percent, cache.error_decay_rate,
+        cache.use_relative_threshold, cache.reset_error_on_compute,
+        cache.fn_compute_blocks, cache.bn_compute_blocks,
+        cache.residual_diff_threshold, cache.max_warmup_steps,
+        cache.max_cached_steps, cache.max_continuous_cached_steps,
+        cache.taylorseer_n_derivatives, cache.taylorseer_skip_interval,
+        cache.scm_mask, cache.scm_policy_dynamic, cache.spectrum_*;
+        hires.enabled, hires.upscaler, hires.model_path, hires.scale,
+        hires.target_width, hires.target_height, hires.steps,
+        hires.denoising_strength, hires.upscale_tile_size, hires.sigmas.
+
+    Preview modes: none / proj / tae / vae.
+    """
+
+    def __init__(
+        self,
+        dll_path,
+        # --- model files ---
+        model_path=None,
+        diffusion_model_path=None,
+        high_noise_diffusion_model_path=None,
+        uncond_diffusion_model_path=None,
+        vae_path=None,
+        taesd_path=None,
+        clip_l_path=None,
+        clip_g_path=None,
+        clip_vision_path=None,
+        t5xxl_path=None,
+        llm_path=None,
+        llm_vision_path=None,
+        control_net_path=None,
+        embeddings_connectors_path=None,
+        audio_encoder_path=None,
+        audio_vae_path=None,
+        tokenizer=None,
+        # --- types / prediction / formats (strings) ---
+        wtype=None,
+        prediction=None,
+        vae_format=None,
+        lora_apply_mode=None,
+        rng_type=None,
+        sampler_rng_type=None,
+        tensor_type_rules=None,
+        model_args=None,
+        # --- performance / placement ---
+        n_threads=None,
+        flash_attn=None,
+        diffusion_flash_attn=None,
+        flash_attn_mode=None,
+        sage_attn=None,
+        attn_type=None,
+        attn_scale=None,
+        linear_type=None,
+        linear_scale=None,
+        segmented_compute=None,
+        split_mode=None,
+        batched_cfg=None,
+        conditioning_cache_size=None,
+        auto_fit=None,
+        enable_mmap=None,
+        eager_load=None,
+        run_once=None,
+        disable_prefetch=None,
+        force_sdxl_vae_conv_scale=None,
+        backend=None,
+        params_backend=None,
+        max_ram=None,
+        max_vram=None,
+        # --- escape hatch for keys added after this wrapper was written ---
+        extra_options=None,
+    ):
+        """Load a stable-diffusion.cpp model.
+
+        Args:
+            dll_path: Path to the engine shared library (from sdcpp_manager).
+            model_path: Path to the full model (all components in one file).
+            diffusion_model_path: Standalone diffusion model (GGUF/Comfy exports).
+            high_noise_diffusion_model_path: High-noise expert (Wan 2.2 MoE).
+            uncond_diffusion_model_path: Unconditional transformer (Ideogram 4).
+            vae_path: Standalone VAE.
+            taesd_path: Tiny AutoEncoder for fast preview/decoding (low quality).
+            clip_l_path: CLIP-L text encoder (FLUX.1, SD3.5).
+            clip_g_path: CLIP-G text encoder (SD3.5).
+            clip_vision_path: CLIP-Vision encoder.
+            t5xxl_path: T5-XXL text encoder (FLUX.1, SD3.5).
+            llm_path: LLM text encoder (Qwen2.5-VL for Qwen-Image,
+                Qwen3-VL-8B for Ideogram 4.6).
+            llm_vision_path: LLM vision tower.
+            control_net_path: ControlNet model.
+            embeddings_connectors_path: Embeddings connectors.
+            audio_encoder_path / audio_vae_path: Audio components (video models).
+            tokenizer: Tokenizer override.
+            wtype: Weight type (sd_type_name + 'auto').
+            prediction: Prediction mode (PREDICTIONS in sdcpp_bridge).
+            vae_format: VAE format ('auto', 'flux', 'sd3', 'flux2', 'wan').
+            lora_apply_mode: 'auto', 'merge' or 'forward'.
+            rng_type / sampler_rng_type: 'std_default', 'cuda', 'cpu', 'auto'.
+            tensor_type_rules: Weight type per tensor pattern
+                (example: "^vae\\.=f16,model\\.=q8_0").
+            model_args: Extra model args string.
+            n_threads: Threads (None = engine default = physical cores).
+            flash_attn / diffusion_flash_attn / flash_attn_mode / sage_attn:
+                Attention options (can reduce memory usage significantly).
+            attn_type / attn_scale: Attention override.
+            linear_type / linear_scale: Linear quantization override.
+            segmented_compute / split_mode: Segmented (graph-cut) execution.
+            batched_cfg: Batch CFG.
+            conditioning_cache_size: Conditioning cache.
+            auto_fit: Auto-fit model to memory budgets.
+            enable_mmap: Memory-map model weights.
+            eager_load: Read weights up to memory budgets at load.
+            run_once: Release each component after its last use per run.
+            disable_prefetch: Disable weight prefetch.
+            force_sdxl_vae_conv_scale: Apply SDXL conv scale to an explicit VAE.
+            backend / params_backend: ggml backend selection.
+            max_ram / max_vram: Memory budgets (e.g. "8GiB", 0 disables).
+            extra_options: Raw {key: value} dict for anything else.
+
+        Returns:
+            A StableDiffusion instance (context creation is lazy; model errors
+            surface on the first generation call).
+        """
+        options = {}
+        for key, value in locals().items():
+            if key in ('self', 'dll_path', 'extra_options', 'options') or value is None:
+                continue
+            options[key] = value
+        if extra_options:
+            options.update(extra_options)
+
+        lib = load_library_cache.get(dll_path)
+        self.dll_path = dll_path
+        self.ctx_options = options
+        self._ctx = SdCppContext(lib, options)
+
+    # -------------------------------------------
+    # txt2img
+    # -------------------------------------------
+
+    def txt2img(
+        self,
+        prompt,
+        negative_prompt="",
+        width=512,
+        height=512,
+        sample_steps=20,
+        sample_method=None,
+        scheduler=None,
+        seed=-1,
+        batch_count=1,
+        cfg_scale=None,
+        image_cfg=None,
+        guidance=None,
+        flow_shift=None,
+        eta=None,
+        sigmas=None,
+        clip_skip=None,
+        strength=None,
+        loras=None,
+        vae_tiling=False,
+        progress_callback=None,
+        preview_mode='proj',
+        preview_interval=1,
+        preview_denoised=True,
+        cancel_check=None,
+        extra_options=None,
+    ):
+        """Generate images from a text prompt (plain generation).
+
+        Args:
+            prompt: The prompt to render.
+            negative_prompt: The negative prompt.
+            width / height: Image size, in pixel space.
+            sample_steps: Number of sample steps.
+            sample_method: 'euler', 'euler_a', 'heun', 'dpm2', 'dpmpp_2m', ...
+                (None = model default).
+            scheduler: 'discrete', 'karras', 'exponential', 'sgm_uniform', ...
+                (None = model default).
+            seed: RNG seed (< 0 → random).
+            batch_count: Number of images per call.
+            cfg_scale: Text CFG (sample.guidance.txt_cfg).
+            image_cfg: Image CFG (sample.guidance.img_cfg).
+            guidance: Distilled guidance for guidance-distilled models
+                like FLUX (sample.guidance.distilled_guidance).
+            flow_shift: Flow shift for SD3.x/Qwen/Wan (None = auto).
+            eta: Noise multiplier (None = auto).
+            sigmas: Custom sigmas, list of floats (strictly decreasing, ends 0.0).
+            clip_skip: Ignore last CLIP layers (None = model default).
+            strength: Denoising strength (meaningful with init images; None = default).
+            loras: [(full_path, multiplier), ...].
+            vae_tiling: Process VAE in tiles (large resolutions).
+            progress_callback: Called as progress_callback(stage, completed, total,
+                sample_pass, image_or_None); 'sampling' carries a preview frame
+                (numpy HWC) when previews are enabled.
+            preview_mode: 'proj' (instant, all families), 'tae' or 'vae'.
+            preview_interval: Preview every Nth logical step.
+            preview_denoised: Preview denoised (True) or noisy (False) frames.
+            cancel_check: Polled while generating; True → cooperative cancel,
+                txt2img returns [].
+            extra_options: Raw {key: value} dict for any other engine key.
+
+        Returns:
+            List of numpy HWC uint8 RGB images (empty if cancelled).
+        """
+        if width < 1 or height < 1:
+            raise ValueError('width and height must be positive')
+        if sample_steps < 1:
+            raise ValueError('sample_steps must be at least 1')
+        if batch_count < 1:
+            raise ValueError('batch_count must be at least 1')
+
+        if seed is None or seed < 0:
+            seed = random.randint(0, 2 ** 63 - 1)
+
+        img_opts = {
+            'prompt': prompt,
+            'negative_prompt': negative_prompt,
+            'width': int(width),
+            'height': int(height),
+            'sample.steps': int(sample_steps),
+            'seed': int(seed),
+            'batch_count': int(batch_count),
+        }
+        for key, value in (
+                ('sample.method', sample_method),
+                ('sample.scheduler', scheduler),
+                ('sample.guidance.txt_cfg', cfg_scale),
+                ('sample.guidance.img_cfg', image_cfg),
+                ('sample.guidance.distilled_guidance', guidance),
+                ('sample.flow_shift', flow_shift),
+                ('sample.eta', eta),
+                ('clip_skip', clip_skip),
+                ('strength', strength)):
+            if value is not None:
+                img_opts[key] = value
+        if sigmas:
+            img_opts['sample.sigmas'] = [float(s) for s in sigmas]
+        if loras:
+            img_opts['loras'] = list(loras)
+        if vae_tiling:
+            img_opts['vae_tiling.enabled'] = True
+        if extra_options:
+            img_opts.update(extra_options)
+
+        # (Re)register the progress callback while the context is idle.
+        self._ctx.set_progress_callback(progress_callback, preview_mode,
+                                        preview_interval, preview_denoised)
+        images, infos = self._ctx.generate_image(img_opts, cancel_check=cancel_check)
+        self.last_generation_info = infos[0] if infos else None
+        return images
+
+    # -------------------------------------------
+    # Management
+    # -------------------------------------------
+
+    @property
+    def model(self):
+        """Underlying SdCppContext (low-level generate_image etc.)."""
+        return self._ctx
+
+    def set_model_options(self, **ctx_options):
+        """Replace the model configuration while idle (None values are skipped)."""
+        opts = {k: v for k, v in ctx_options.items() if v is not None}
+        if opts:
+            self._ctx.set_model_options(opts)
+
+    def close(self):
+        self._ctx.free()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+
+# ===========================================
+# Fooocus glue: aux files, prompt assembly, plain txt2img path
+# ===========================================
 
 # --- Fooocus sampler/scheduler → engine names (docs/guides/sampling.md) ---
 SAMPLER_MAP = {
@@ -55,11 +378,11 @@ SAMPLER_MAP = {
     'euler_ancestral_eta': 'euler_a',
     'heun': 'heun',
     'dpm_2': 'dpm2',
-    'dpmpp_2s_ancestral': 'dpm++2s_a',
-    'dpmpp_2s_ancestral_eta': 'dpm++2s_a',
-    'dpmpp_2m': 'dpm++2m',
-    'dpmpp_2m_sde': 'dpm++2m_sde',        # master-only; set silently rejections handled
-    'dpmpp_2m_sde_gpu': 'dpm++2m_sde',
+    'dpmpp_2s_ancestral': 'dpmpp_2s_a',
+    'dpmpp_2s_ancestral_eta': 'dpmpp_2s_a',
+    'dpmpp_2m': 'dpmpp_2m',
+    'dpmpp_2m_sde': 'dpmpp_2m_sde',
+    'dpmpp_2m_sde_gpu': 'dpmpp_2m_sde',
     'ipndm': 'ipndm',
     'ipndm_v': 'ipndm_v',
     'lcm': 'lcm',
@@ -68,7 +391,6 @@ SAMPLER_MAP = {
     'res_multistep': 'res_multistep',
     'res_2s': 'res_2s',
     'er_sde': 'er_sde',
-    'lms': 'lms',
 }
 SCHEDULER_MAP = {
     'normal': 'discrete',
@@ -81,27 +403,17 @@ SCHEDULER_MAP = {
     'lcm': 'lcm',
     'beta57': 'beta',
 }
-_UNSUPPORTED_SAMPLERS = {
-    'dpm_2_ancestral', 'dpmpp_sde', 'dpmpp_sde_gpu', 'dpmpp_3m_sde', 'dpmpp_3m_sde_gpu',
-    'dpm_fast', 'dpm_adaptive', 'ddpm', 'restart', 'heunpp2', 'uni_pc', 'uni_pc_bh2',
-    'cyberdelia_ralston',
-}
-_UNSUPPORTED_SCHEDULERS = {'ddim_uniform', 'turbo', 'tcd', 'edm_playground_v2.5'}
 
 # Preview: proj — instant, works for all families (latent resolution, upscaled
 # by the browser). tae/vae need extra files/decoding cost (phase 2).
-_PREVIEW_METHOD = 'proj'
+_PREVIEW_MODE = 'proj'
 _PREVIEW_INTERVAL = 1
 
 
 # ---------------------------------------------------------------------------
-# Aux files: движку передаётся всё найденное — он сам решает, что нужно
-# (решение пользователя 28.12: «всю работу на себя берёт новый движок»).
-# Сканирование по паттернам имени в models/embeddings/ (t5xxl*, clip_l*,
-# clip_g*, qwen2.5*) и models/vae/. VAE передаётся только если выбран в
-# дропдауне VAE (SD3.5 имеет встроенный VAE — дропдаун оставляют Default).
-# Чего не хватает — движок сообщит при генерации; список найденного виден
-# в notice.
+# Aux files: движку передаётся всё найденное — он сам решает, что нужно.
+# Сканирование models/embeddings/ по паттернам имени (t5xxl*, clip_l*,
+# clip_g*, qwen2.5*) и дропдаун VAE. Чего не хватает — движок сообщит.
 # ---------------------------------------------------------------------------
 
 # (ctx_key, [name patterns])
@@ -126,14 +438,41 @@ def _pick_file(folder_paths, patterns):
     return None
 
 
+def _validate_model_file(path):
+    """Fail fast на файлах-заглушках: LFS-pointer, HTML, пустые/усечённые.
+
+    Типичная ошибка скачивания: wget по странице вместо прямой ссылки — в файле
+    оказывается 'version https://git-lfs...' или '<!DOCTYPE html>'. Валидный GGUF
+    начинается с магии b'GGUF', валидный safetensors — с '{' (JSON-заголовок)."""
+    try:
+        size = os.path.getsize(path)
+    except OSError as e:
+        raise ValueError(f'SDCPP: model file not found: {path} ({e})')
+    with open(path, 'rb') as f:
+        head = f.read(64)
+    if size < 1024 * 1024:
+        raise ValueError(
+            f'SDCPP: model file looks invalid: {path} ({size} bytes, '
+            f'starts with {head[:32]!r}). Похоже на LFS-pointer/HTML/усечённую '
+            f'закачку — скачайте модель по ПРЯМОЙ ссылке (.../resolve/main/...) '
+            f'и сверьте размер с карточкой модели.')
+    if str(path).endswith('.gguf') and head[:4] != b'GGUF':
+        raise ValueError(f'SDCPP: {path} is not a valid GGUF file (magic={head[:4]!r}, '
+                         f'size={size}). Похоже на LFS-pointer/HTML.')
+    if not str(path).endswith('.gguf') and head[:1] != b'{':
+        raise ValueError(f'SDCPP: {path} is not a valid safetensors file '
+                         f'(должен начинаться с JSON-заголовка, got {head[:8]!r})')
+    return size
+
+
 def _resolve_model_files(async_task, base_path):
+    """Context options for the chosen checkpoint (+ aux encoders/VAE)."""
     opts = {}
     if str(base_path).endswith('.gguf') or not model_family.has_embedded_text_encoders(base_path):
-        # diffusion-only файл (GGUF по конвенции / comfy-экспорты) — движку нужен
-        # ключ diffusion_model_path + отдельные компоненты.
+        # diffusion-only файл (GGUF по конвенции / comfy-экспорты)
         opts['diffusion_model_path'] = base_path
     else:
-        # одиночный файл с встроенными t5xxl/clip (BFL-формат) — model_path.
+        # одиночный файл с встроенными t5xxl/clip (BFL-формат)
         opts['model_path'] = base_path
 
     for key, patterns in _AUX_PATTERNS:
@@ -151,6 +490,50 @@ def _resolve_model_files(async_task, base_path):
         f't5xxl*/clip_l*/clip_g*/qwen2.5* into models/embeddings/ '
         f'(VAE — models/vae/ или дропдаун VAE).')
     return opts
+
+
+# ---------------------------------------------------------------------------
+# Engine cache (module-level; worker is single-threaded for generation)
+# ---------------------------------------------------------------------------
+
+_sd = None
+_sd_key = None
+_sd_tag = None
+
+
+def _get_sd(async_task, base_path, progressbar):
+    """Cached StableDiffusion instance for the current engine tag + model files."""
+    global _sd, _sd_key, _sd_tag
+
+    def _dl_progress(msg):
+        progressbar(async_task, 0, f'SDCPP: {msg}')
+
+    dll, tag = ensure_engine(progress_cb=_dl_progress)
+    lib = load_library_cache.get(dll)
+
+    ctx_opts = _resolve_model_files(async_task, base_path)
+    try:
+        import torch
+        has_cuda = torch.cuda.is_available()
+    except Exception:
+        has_cuda = False
+    ctx_opts.setdefault('rng_type', 'cuda' if has_cuda else 'cpu')
+
+    key = repr(sorted(ctx_opts.items()))
+    if _sd is not None and (_sd_key != key or _sd_tag != tag):
+        _sd.close()
+        _sd = None
+    if _sd is None:
+        ver, commit = lib.version, lib.commit
+        async_task.model_fallback_notices.append(f'SDCPP engine ready: {ver} ({commit}).')
+        # Explicit wrapper params first; unknown/new engine keys → extra_options.
+        params = inspect.signature(StableDiffusion.__init__).parameters
+        known = {k: v for k, v in ctx_opts.items() if k in params}
+        extra = {k: v for k, v in ctx_opts.items() if k not in params}
+        _sd = StableDiffusion(dll, extra_options=extra, **known)
+        _sd_key = key
+        _sd_tag = tag
+    return _sd
 
 
 # ---------------------------------------------------------------------------
@@ -195,13 +578,9 @@ def _prepare_tasks(async_task, prompt, negative_prompt, use_style):
                                                    async_task.read_wildcards_in_order), i)
         task_negative = apply_wildcards(negative_prompt, task_rng, i,
                                         async_task.read_wildcards_in_order)
-        extra_pos = [apply_wildcards(p, task_rng, i, async_task.read_wildcards_in_order)
-                     for p in extra_positive_prompts]
-        extra_neg = [apply_wildcards(p, task_rng, i, async_task.read_wildcards_in_order)
-                     for p in extra_negative_prompts]
 
-        positive_workloads = []
-        negative_workloads = []
+        positive_workloads = [task_prompt]
+        negative_workloads = [task_negative]
         task_styles = async_task.style_selections.copy()
         if use_style:
             placeholder_replaced = False
@@ -216,11 +595,6 @@ def _prepare_tasks(async_task, prompt, negative_prompt, use_style):
                 negative_workloads += n
             if not placeholder_replaced:
                 positive_workloads = [task_prompt] + positive_workloads
-        else:
-            positive_workloads.append(task_prompt)
-        negative_workloads.append(task_negative)
-        positive_workloads += extra_pos
-        negative_workloads += extra_neg
         positive_workloads = remove_empty_str(positive_workloads, default=task_prompt)
         negative_workloads = remove_empty_str(negative_workloads, default=task_negative)
 
@@ -235,8 +609,8 @@ def _prepare_tasks(async_task, prompt, negative_prompt, use_style):
             uc=None,
             positive_top_k=len(positive_workloads),
             negative_top_k=len(negative_workloads),
-            log_positive_prompt='\n'.join([task_prompt] + extra_pos),
-            log_negative_prompt='\n'.join([task_negative] + extra_neg),
+            log_positive_prompt='\n'.join([task_prompt]),
+            log_negative_prompt='\n'.join([task_negative]),
             styles=task_styles,
             sdcpp_prompt=', '.join(positive_workloads),
             sdcpp_negative=', '.join(negative_workloads),
@@ -244,143 +618,79 @@ def _prepare_tasks(async_task, prompt, negative_prompt, use_style):
     return tasks
 
 
-# ---------------------------------------------------------------------------
-# Engine/context cache
-# ---------------------------------------------------------------------------
-
-def _get_context(async_task, base_path, progressbar):
-    global _engine, _engine_tag, _context, _context_key
-
-    def _dl_progress(msg):
-        progressbar(async_task, 0, f'SDCPP: {msg}')
-
-    dll, tag = ensure_engine(progress_cb=_dl_progress)
-
-    if _engine is None or _engine_tag != tag:
-        if _context is not None:
-            _context.free()
-            _context = None
-        _engine = SdCppEngine(dll)
-        ver, commit = _engine.version_info()
-        _engine_tag = tag
-        async_task.model_fallback_notices.append(f'SDCPP engine ready: {ver} ({commit}).')
-
-    ctx_opts = _resolve_model_files(async_task, base_path)
-    try:
-        import torch
-        has_cuda = torch.cuda.is_available()
-    except Exception:
-        has_cuda = False
-    ctx_opts.setdefault('rng_type', 'cuda' if has_cuda else 'cpu')
-    ctx_opts.setdefault('sampler_rng_type', ctx_opts['rng_type'])
-    key = repr(sorted(ctx_opts.items()))
-    if _context is None or _context_key != key:
-        if _context is not None:
-            _context.free()
-        _context = _engine.create_context(
-            ctx_opts,
-            progress_cb=_engine_progress_trampoline,
-            preview_mode=_PREVIEW_METHOD,
-            preview_interval=_PREVIEW_INTERVAL,
-        )
-        _context_key = key
-    return _context
-
-
-def _engine_progress_trampoline(stage, completed, total, sample_pass, img):
-    cb = _generation_cb.get('cb')
-    if cb is not None:
-        try:
-            cb(stage, completed, total, sample_pass, img)
-        except Exception as e:
-            print(f'[SDCPP] progress dispatch error: {e}')
-
-
-# ---------------------------------------------------------------------------
-# Sampler/scheduler mapping with graceful fallbacks
-# ---------------------------------------------------------------------------
-
 def _map_sampler(async_task, notices):
     name = async_task.sampler_name
-    if name in _UNSUPPORTED_SAMPLERS:
-        notices.append(f'SDCPP: sampler "{name}" is not supported by the engine '
-                       f'— using the model default.')
+    if name in (None, 'default'):
         return None
     mapped = SAMPLER_MAP.get(name)
-    if mapped is None and name not in (None, 'default'):
-        notices.append(f'SDCPP: unknown sampler "{name}" — using the model default.')
-        return None
+    if mapped is None:
+        notices.append(f'SDCPP: sampler "{name}" is not supported — using the model default.')
     return mapped
 
 
 def _map_scheduler(async_task, notices):
     name = async_task.scheduler_name
-    if name in _UNSUPPORTED_SCHEDULERS:
-        notices.append(f'SDCPP: scheduler "{name}" is not supported by the engine '
-                       f'— using the model default.')
+    if name in (None, 'default'):
         return None
     mapped = SCHEDULER_MAP.get(name)
-    if mapped is None and name not in (None, 'default'):
-        notices.append(f'SDCPP: unknown scheduler "{name}" — using the model default.')
-        return None
+    if mapped is None:
+        notices.append(f'SDCPP: scheduler "{name}" is not supported — using the model default.')
     return mapped
 
 
 # ---------------------------------------------------------------------------
-# Main entry
+# Main entry (async_worker calls this for every use_sdcpp task)
 # ---------------------------------------------------------------------------
 
 def process_with_sdcpp(async_task, steps, switch, width, height, current_progress,
                        progressbar, save_and_log, yield_result):
-    """Полный txt2img-путь для не-SD/SDXL моделей. Зеркалит native event-протокол:
-    task.yields ('preview'/'results') + task.results; завершение добавит worker loop.
-
-    Параметры — из async_task (решение пользователя 28.12: пресеты по архитектуре
-    будут позже через UI). Незаданные ключи движок берёт из своих дефолтов."""
-    global _engine, _engine_tag, _context, _context_key
-
+    """Plain txt2img path for non-SD/SDXL models. Mirrors the native event
+    protocol: task.yields ('preview'/'results') + task.results; `switch`
+    (refiner step) is unused — the refiner is not supported by this engine."""
     notices = getattr(async_task, 'model_fallback_notices', [])
     base_path = get_file_from_folder_list(async_task.base_model_name, config.paths_checkpoints)
+    model_size = _validate_model_file(base_path)
+    print(f'[SDCPP] Model: {base_path} ({model_size // (1024 * 1024)} MB)')
 
-    # --- Feature notices (phase 1 scope) ---
-    if async_task.refiner_model_name != 'None':
-        notices.append('SDCPP: refiner is not supported for this engine — disabled.')
-    if async_task.input_image_checkbox:
-        notices.append('SDCPP: image input (Vary/Upscale/Inpaint/ImagePrompt) '
-                       'is not supported for this model type yet — txt2img only.')
-    if async_task.enhance_checkbox or async_task.adetailer_checkbox:
-        notices.append('SDCPP: Enhance/ADetailer is not supported for this model type yet.')
-    if async_task.enable_instant:
-        notices.append('SDCPP: InstantID is not supported for this model type.')
-    if async_task.enable_pm:
-        notices.append('SDCPP: PhotoMaker is not supported for this model type.')
-    if getattr(async_task, 'omost_canvas', None) is not None:
-        notices.append('SDCPP: omost canvas conditioning is not supported for this model type.')
-    if getattr(async_task, 'performance_loras', None):
-        notices.append('SDCPP: performance LoRA (LCM/Lightning/Hyper-SD) is SDXL-only — skipped.')
-    if async_task.cn_tasks:
-        if any(async_task.cn_tasks.get(f) for f in ('cn', 'cp', 'ip')):
-            notices.append('SDCPP: ControlNet is not supported for this model type yet.')
+    # --- unsupported features: explicit notices, plain generation only ---
+    unsupported = [
+        (async_task.refiner_model_name != 'None', 'SDCPP: refiner is not supported — disabled.'),
+        (async_task.input_image_checkbox,
+         'SDCPP: image input (Vary/Upscale/Inpaint/ImagePrompt) is not supported — txt2img only.'),
+        (async_task.enhance_checkbox or async_task.adetailer_checkbox,
+         'SDCPP: Enhance/ADetailer is not supported for this model type.'),
+        (async_task.enable_instant, 'SDCPP: InstantID is not supported for this model type.'),
+        (async_task.enable_pm, 'SDCPP: PhotoMaker is not supported for this model type.'),
+        (getattr(async_task, 'omost_canvas', None) is not None,
+         'SDCPP: omost canvas conditioning is not supported for this model type.'),
+        (getattr(async_task, 'performance_loras', None),
+         'SDCPP: performance LoRA (LCM/Lightning/Hyper-SD) is SDXL-only — skipped.'),
+        (async_task.face_en_enabled, 'SDCPP: FaceEnhancer is not supported for this model type.'),
+        (any(async_task.cn_tasks.get(f) for f in ('cn', 'cp', 'ip')),
+         'SDCPP: ControlNet is not supported for this model type yet.'),
+    ]
+    for condition, text in unsupported:
+        if condition:
+            notices.append(text)
 
-    # --- Translate prompts (engine-independent) ---
+    # --- translate prompts (engine-independent) ---
     prompt, negative_prompt = _translate_prompts(
         async_task, async_task.prompt, async_task.negative_prompt)
 
-    # --- Engine + context ---
-    preparation_steps = current_progress
+    # --- engine + model ---
     progressbar(async_task, current_progress, 'Checking stable-diffusion.cpp engine ...')
-    ctx = _get_context(async_task, base_path, progressbar)
+    sd = _get_sd(async_task, base_path, progressbar)
 
-    # --- Per-image tasks (styles, wildcards, seeds) ---
-    use_style = len(async_task.style_selections) > 0
-    tasks = _prepare_tasks(async_task, prompt, negative_prompt, use_style)
+    # --- per-image tasks (styles, wildcards, seeds) ---
+    tasks = _prepare_tasks(async_task, prompt, negative_prompt,
+                           len(async_task.style_selections) > 0)
     total_count = len(tasks)
     all_steps = max(steps * total_count, 1)
     show_intermediate_results = total_count > 1
+    step_share = (100.0 - current_progress) / float(all_steps)
 
-    # --- LoRA: через ключ 'loras' (sd_lora_t, полный путь). Теги <lora:...>
+    # --- LoRA: [(full_path, multiplier)] через ключ 'loras'. Теги <lora:...>
     # вырезаем из промпта, чтобы движок не применил LoRA дважды.
-    # GGUF-модели LoRA не поддерживают (движок сообщит при генерации).
     loras_for_log = []
     lora_list = []
     for item in async_task.loras:
@@ -397,44 +707,17 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
 
     sampler = _map_sampler(async_task, notices)
     scheduler = _map_scheduler(async_task, notices)
-    # distilled guidance (Flux-подобные): только из async_task (fast_guidance).
     fast_guidance = getattr(async_task, 'fast_guidance', None)
-
-    base_progress = current_progress
-    step_share = (100.0 - preparation_steps) / float(all_steps)
 
     for image_id, task in enumerate(tasks):
         if async_task.last_stop == 'stop':
             break
+        base_progress = current_progress
         progressbar(async_task, base_progress,
                     f'Preparing task {image_id + 1}/{total_count} ...')
 
-        img_opts = {
-            'prompt': task['sdcpp_prompt'],
-            'negative_prompt': task['sdcpp_negative'],
-            'width': int(width),
-            'height': int(height),
-            'seed': int(task['task_seed']),
-            'sample.steps': int(steps),
-            'batch_count': 1,
-        }
-        if sampler is not None:
-            img_opts['sample.method'] = sampler
-        if scheduler is not None:
-            img_opts['sample.scheduler'] = scheduler
-        img_opts['sample.guidance.txt_cfg'] = float(async_task.cfg_scale)
-        if fast_guidance:
-            img_opts['sample.guidance.distilled_guidance'] = float(fast_guidance)
-        if async_task.clip_skip and async_task.clip_skip > 1:
-            img_opts['clip_skip'] = int(async_task.clip_skip)
-        if lora_list:
-            img_opts['loras'] = lora_list
-        if width * height >= 1536 * 1536:
-            img_opts['vae_tiling.enabled'] = True
-
-        # Per-image progress handler wired into the engine trampoline.
-        def _gen_progress(stage, completed, total, sample_pass, img,
-                          _image_id=image_id, _base=base_progress):
+        def _progress(stage, completed, total, sample_pass, img,
+                      _image_id=image_id, _base=base_progress):
             if stage == 'sampling':
                 done_share = (float(min(completed, total)) / float(total or 1)) * steps
                 pct = _base + step_share * done_share
@@ -448,44 +731,44 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
             else:
                 async_task.yields.append(['preview', (int(_base), f'SDCPP {stage} ...', None)])
 
-        _generation_cb['cb'] = _gen_progress
-        try:
-            images, infos = ctx.generate(img_opts, cancel_check=lambda: async_task.last_stop is not False)
-        finally:
-            _generation_cb['cb'] = None
+        # --- plain generation: one simple call per image ---
+        images = sd.txt2img(
+            prompt=task['sdcpp_prompt'],
+            negative_prompt=task['sdcpp_negative'],
+            width=int(width),
+            height=int(height),
+            sample_steps=int(steps),
+            sample_method=sampler,
+            scheduler=scheduler,
+            seed=int(task['task_seed']),
+            batch_count=1,
+            cfg_scale=float(async_task.cfg_scale),
+            guidance=float(fast_guidance) if fast_guidance else None,
+            clip_skip=int(async_task.clip_skip) if async_task.clip_skip and async_task.clip_skip > 1 else None,
+            loras=lora_list or None,
+            vae_tiling=width * height >= 1536 * 1536,
+            progress_callback=_progress,
+            preview_mode=_PREVIEW_MODE,
+            preview_interval=_PREVIEW_INTERVAL,
+            cancel_check=lambda: async_task.last_stop is not False,
+        )
 
         if not images:
             was_stop = async_task.last_stop == 'stop'
-            async_task.last_stop = False  # consume the skip/stop request (mirrors native semantics)
+            async_task.last_stop = False  # consume the skip/stop request (native semantics)
             if was_stop:
                 break
             continue  # skip request: move to the next image
 
-        imgs = images
         current_progress = int(base_progress + step_share * steps)
 
         if config.default_black_out_nsfw or async_task.black_out_nsfw:
             progressbar(async_task, current_progress, 'Checking for NSFW content ...')
-            imgs = [default_censor([im])[0] for im in imgs]
-
-        if async_task.face_en_enabled:
-            try:
-                from extentions import FaceEnhancer
-                progressbar(async_task, current_progress, 'FaceEnhancer in progress ...')
-                temp_imgs = FaceEnhancer.upscale.inference(
-                    imgs, async_task.face_model, async_task.upscale_model,
-                    async_task.upscale_scale, async_task.face_detection,
-                    async_task.face_detection_threshold,
-                    async_task.face_detection_only_center,
-                    async_task.enable_swap, async_task.image_generetor_face,
-                    async_task.source_index, async_task.target_index)
-                imgs[-1 if not async_task.face_temp else len(imgs):] = temp_imgs
-            except Exception as e:
-                print(f'[SDCPP] FaceEnhancer failed: {e}')
+            images = [default_censor([im])[0] for im in images]
 
         progressbar(async_task, current_progress,
                     f'Saving image {image_id + 1}/{total_count} to system ...')
-        img_paths = save_and_log(async_task, height, imgs, task, False, width,
+        img_paths = save_and_log(async_task, height, images, task, False, width,
                                  loras_for_log, True)
         yield_result(async_task, img_paths, current_progress, async_task.black_out_nsfw,
                      False, do_not_show_finished_images=not show_intermediate_results
