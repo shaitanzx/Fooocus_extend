@@ -14,6 +14,7 @@ models/embeddings/, VAE — в models/vae/. Поиск по паттернам �
 """
 
 import os
+import re
 import random
 
 import numpy as np
@@ -377,16 +378,22 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
     all_steps = max(steps * total_count, 1)
     show_intermediate_results = total_count > 1
 
-    # --- LoRA tags (engine parses <lora:name:weight>; GGUF LoRA unsupported) ---
-    lora_dir = config.paths_loras[0] if config.paths_loras else None
+    # --- LoRA: через ключ 'loras' (sd_lora_t, полный путь). Теги <lora:...>
+    # вырезаем из промпта, чтобы движок не применил LoRA дважды.
+    # GGUF-модели LoRA не поддерживают (движок сообщит при генерации).
     loras_for_log = []
+    lora_list = []
     for item in async_task.loras:
         enabled, name, weight = item[0], item[1], item[2]
         if enabled and name and name != 'None':
-            tag = f'<lora:{os.path.splitext(os.path.basename(name))[0]}:{weight}>'
-            for t in tasks:
-                t['prompt'] = t['prompt'] + ' ' + tag
+            lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
             loras_for_log.append((name, weight))
+    if lora_list and str(base_path).endswith('.gguf'):
+        notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
+        lora_list = []
+    if lora_list:
+        for t in tasks:
+            t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
 
     sampler = _map_sampler(async_task, notices)
     scheduler = _map_scheduler(async_task, notices)
@@ -420,8 +427,8 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
             img_opts['sample.guidance.distilled_guidance'] = float(fast_guidance)
         if async_task.clip_skip and async_task.clip_skip > 1:
             img_opts['clip_skip'] = int(async_task.clip_skip)
-        if lora_dir:
-            img_opts['lora_model_dir'] = lora_dir
+        if lora_list:
+            img_opts['loras'] = lora_list
         if width * height >= 1536 * 1536:
             img_opts['vae_tiling.enabled'] = True
 

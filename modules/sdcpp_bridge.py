@@ -88,6 +88,14 @@ class SdProgressOptions(Structure):
                 ("preview", SdPreviewOptions)]
 
 
+class SdLora(Structure):
+    # const char* path копируется движком при sd_opt_set_loras — временный
+    # c_char_p безопасен на время вызова.
+    _fields_ = [("is_high_noise", c_bool),
+                ("multiplier", c_float),
+                ("path", c_char_p)]
+
+
 ProgressCallbackType = ctypes.CFUNCTYPE(None, POINTER(SdGenerationProgress), c_void_p)
 
 
@@ -183,6 +191,15 @@ class SdOptions:
             for t in tensors:
                 self.lib.sd_tensor_free(t)
 
+    def set_loras(self, key, items):
+        """items: [(full_path, multiplier), ...] → sd_lora_t (is_high_noise=False).
+
+        Движок копирует пути при вызове — временные структуры безопасны."""
+        structs = [SdLora(c_bool(False), c_float(float(mult)), str(path).encode())
+                   for path, mult in items]
+        arr = (SdLora * len(structs))(*structs)
+        return self._check(self.lib.sd_opt_set_loras(self.ptr, key.encode(), arr, len(structs)))
+
     def free(self):
         if self.ptr:
             self.lib.sd_opt_free(self.ptr)
@@ -220,6 +237,8 @@ class SdCppEngine:
         lib.sd_opt_set_tensor.restype = c_int
         lib.sd_opt_set_tensors.argtypes = [c_void_p, c_char_p, POINTER(c_void_p), c_size_t]
         lib.sd_opt_set_tensors.restype = c_int
+        lib.sd_opt_set_loras.argtypes = [c_void_p, c_char_p, POINTER(SdLora), c_size_t]
+        lib.sd_opt_set_loras.restype = c_int
         lib.sd_opt_set_floats.argtypes = [c_void_p, c_char_p, POINTER(c_float), c_size_t]
         lib.sd_opt_set_floats.restype = c_int
         lib.sd_opt_unset.argtypes = [c_void_p, c_char_p]
@@ -304,6 +323,9 @@ class SdCppContext:
     @staticmethod
     def _set_key(opt, key, value):
         if value is None:
+            return
+        if key == 'loras' and isinstance(value, list):
+            opt.set_loras(key, value)   # [(full_path, multiplier)] → sd_lora_t
             return
         if isinstance(value, bool):
             opt.set_bool(key, value)
