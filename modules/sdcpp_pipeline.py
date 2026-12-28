@@ -338,6 +338,9 @@ class StableDiffusion:
         # (Re)register the progress callback while the context is idle.
         self._ctx.set_progress_callback(progress_callback, preview_mode,
                                         preview_interval, preview_denoised)
+        print('[SDCPP] generate: ' + ', '.join(
+            f'{k}={v}' for k, v in sorted(img_opts.items())
+            if k not in ('prompt', 'negative_prompt')))
         images, infos = self._ctx.generate_image(img_opts, cancel_check=cancel_check)
         self.last_generation_info = infos[0] if infos else None
         return images
@@ -528,6 +531,10 @@ def _get_sd(async_task, base_path, progressbar):
     if _sd is None:
         ver, commit = get_version(), get_commit()
         async_task.model_fallback_notices.append(f'SDCPP engine ready: {ver} ({commit}).')
+        print(f'[SDCPP] Engine ready: {ver} ({commit})')
+        # Log what we pass to sd_ctx_create (component names, not full paths).
+        print('[SDCPP] ctx options: ' + ', '.join(
+            f'{k}={os.path.basename(str(v))}' for k, v in sorted(ctx_opts.items())))
         # Explicit wrapper params first; unknown/new engine keys → extra_options.
         params = inspect.signature(StableDiffusion.__init__).parameters
         known = {k: v for k, v in ctx_opts.items() if k in params}
