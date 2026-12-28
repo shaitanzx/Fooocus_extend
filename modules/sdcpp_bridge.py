@@ -195,7 +195,14 @@ def _tensor_to_np(lib, tensor):
 # ===========================================
 
 def load_library(dll_path):
-    """CDLL with dependency directories registered (Windows) / preloaded (Linux)."""
+    """CDLL the engine library.
+
+    On Linux we deliberately do NOT preload libggml* libraries: the engine's
+    ggml registry discovers and dlopens its backends (libggml-cuda.so /
+    libggml-cpu-*.so) itself from the library directory — exactly like sd-cli
+    does. Manually preloading them in arbitrary (alphabetical) order interfered
+    with device enumeration: 'No devices found!' + a failed CPU fallback were
+    observed on Colab while the CLI on the same build worked fine."""
     dll_dir = os.path.dirname(os.path.abspath(dll_path))
     if os.name == 'nt':
         try:
@@ -203,13 +210,6 @@ def load_library(dll_path):
         except Exception:
             pass
         return CDLL(dll_path, winmode=0)
-    # Linux: preload ggml dependency libraries in order, then the engine library.
-    for name in sorted(os.listdir(dll_dir)):
-        if name.startswith('libggml') and name.endswith('.so') and 'stable-diffusion' not in name:
-            try:
-                CDLL(os.path.join(dll_dir, name))
-            except OSError:
-                pass
     return CDLL(dll_path)
 
 
