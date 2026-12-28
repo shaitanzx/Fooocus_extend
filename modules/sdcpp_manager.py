@@ -140,8 +140,47 @@ def _download(url, dest, progress_cb=None, label=''):
 
 
 def _unzip(zip_path, dest_dir):
+    """Symlink-aware extraction.
+
+    Linux CI пакует версионные симлинки (libggml.so → libggml.so.1 → базовый):
+    python zipfile.extractall не восстанавливает их — создаёт обычные файлы,
+    внутри которых записано имя цели. dlopen такой «библиотеки» падает с
+    'file too short'. Два прохода: сначала реальные файлы, затем симлинки
+    (os.symlink на записанную цель — цели лежат в том же каталоге)."""
     with zipfile.ZipFile(zip_path, 'r') as z:
-        z.extractall(dest_dir)
+        infos = [i for i in z.infolist() if not i.filename.endswith('/')]
+        # S_IFMT(S_IFLNK) = 0o170000 / 0o120000 — признак симлинка в external_attr
+        regular = [i for i in infos if (i.external_attr >> 16) & 0o170000 != 0o120000]
+        links = [i for i in infos if (i.external_attr >> 16) & 0o170000 == 0o120000]
+        for info in regular:
+            target = os.path.join(dest_dir, info.filename)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with z.open(info) as src, open(target, 'wb') as dst:
+                shutil.copyfileobj(src, dst)
+        for info in links:
+            target = os.path.join(dest_dir, info.filename)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            link_target = z.read(info).decode('utf-8', 'replace')
+            try:
+                if os.path.lexists(target):
+                    os.remove(target)
+                os.symlink(link_target, target)
+            except OSError as e:
+                print(f'[SDCPP] symlink {info.filename} -> {link_target}: {e}')
+
+
+def _verify_engine_file(path):
+    """Проверка магии файла: ELF (Linux) / MZ (Windows).
+
+    Ловит усечённые/битые файлы: сломанные симлинки, оборванные скачивания."""
+    try:
+        with open(path, 'rb') as f:
+            head = f.read(4)
+        if os.name == 'nt':
+            return head[:2] == b'MZ'
+        return head[:4] == b'\x7fELF'
+    except OSError:
+        return False
 
 
 def _manifest():
@@ -181,9 +220,14 @@ def ensure_engine(progress_cb=None, force_update=False):
 
     Сеть недоступна → используем установленную версию (если есть); иначе исключение.
     Ошибка обновления при существующем движке → продолжаем со старой версией.
-    """
+    Установленный файл с битой магией (усечён/сломанный симлинк) → пере-скачивание."""
     os.makedirs(SDCPP_DIR, exist_ok=True)
-    current_tag = _read_version_file() if _installed_ok() else None
+    current_tag = None
+    if _installed_ok():
+        if _verify_engine_file(_get_dll_path()):
+            current_tag = _read_version_file()
+        else:
+            print('[SDCPP] Installed engine file is corrupted/truncated — will re-download.')
     latest_tag = None
     try:
         latest_tag = fetch_latest_tag()
@@ -237,6 +281,8 @@ def ensure_engine(progress_cb=None, force_update=False):
         dll = _get_dll_path()
         if not os.path.isfile(dll):
             raise RuntimeError(f'Engine archive did not contain {_engine_dll_name()}')
+        if not _verify_engine_file(dll):
+            raise RuntimeError(f'Engine file failed magic check ({dll}) — archive corrupted?')
         return dll, latest_tag
     except Exception as e:
         traceback.print_exc()
