@@ -371,18 +371,19 @@ class StableDiffusion:
 # Fooocus glue: aux files, prompt assembly, plain txt2img path
 # ===========================================
 
-# --- Fooocus sampler/scheduler → engine names (docs/guides/sampling.md) ---
+# --- Fooocus sampler/scheduler → EXACT engine strings (docs/guides/sampling.md;
+# case-sensitive, e.g. 'dpm++2m_sde' with ++; unmapped Fooocus names → model default) ---
 SAMPLER_MAP = {
     'euler': 'euler',
     'euler_ancestral': 'euler_a',
     'euler_ancestral_eta': 'euler_a',
     'heun': 'heun',
     'dpm_2': 'dpm2',
-    'dpmpp_2s_ancestral': 'dpmpp_2s_a',
-    'dpmpp_2s_ancestral_eta': 'dpmpp_2s_a',
-    'dpmpp_2m': 'dpmpp_2m',
-    'dpmpp_2m_sde': 'dpmpp_2m_sde',
-    'dpmpp_2m_sde_gpu': 'dpmpp_2m_sde',
+    'dpmpp_2s_ancestral': 'dpm++2s_a',
+    'dpmpp_2s_ancestral_eta': 'dpm++2s_a',
+    'dpmpp_2m': 'dpm++2m',
+    'dpmpp_2m_sde': 'dpm++2m_sde',
+    'dpmpp_2m_sde_gpu': 'dpm++2m_sde',
     'ipndm': 'ipndm',
     'ipndm_v': 'ipndm_v',
     'lcm': 'lcm',
@@ -391,6 +392,7 @@ SAMPLER_MAP = {
     'res_multistep': 'res_multistep',
     'res_2s': 'res_2s',
     'er_sde': 'er_sde',
+    'lms': 'lms',
 }
 SCHEDULER_MAP = {
     'normal': 'discrete',

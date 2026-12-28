@@ -71,15 +71,17 @@ SD_CANCEL_RESET = 2          # clear a pending cancellation request
 # String-valued modes (docs/guides/c_api.md)
 # ===========================================
 
+# Exact engine string values (docs/guides/sampling.md — case-sensitive)
 SAMPLE_METHODS = (
-    'euler', 'euler_a', 'heun', 'dpm2', 'dpm2_ancestral', 'lms', 'dpmpp_2s_a',
-    'dpmpp_2m', 'dpmpp2m_v2', 'dpmpp_2s_ancestral', 'dpmpp_2m_sde', 'dpmpp_3m_sde',
-    'ipndm', 'ipndm_v', 'lcm', 'ddim_trailing', 'ddim', 'tcd', 'res_multistep',
-    'res_2s', 'er_sde', 'ddpm', 'heunpp2', 'uni_pc', 'uni_pc_bh2',
+    'euler', 'euler_a', 'heun', 'dpm2', 'dpm++2s_a', 'dpm++2m', 'dpm++2mv2',
+    'ipndm', 'ipndm_v', 'lcm', 'ddim_trailing', 'tcd', 'res_multistep', 'res_2s',
+    'er_sde', 'euler_cfg_pp', 'euler_a_cfg_pp', 'euler_ge', 'dpm++2m_sde',
+    'dpm++2m_sde_bt', 'lms',
 )
 SCHEDULERS = (
     'discrete', 'karras', 'exponential', 'ays', 'gits', 'sgm_uniform', 'simple',
-    'smoothstep', 'kl_optimal', 'lcm', 'beta', 'ddim_uniform', 'turbo',
+    'smoothstep', 'kl_optimal', 'lcm', 'bong_tangent', 'ltx2', 'logit_normal',
+    'flux2', 'flux', 'beta', 'llada_image',
 )
 PREVIEW_MODES = ('none', 'proj', 'tae', 'vae')
 RNG_TYPES = ('std_default', 'cuda', 'cpu', 'auto')
