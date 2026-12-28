@@ -195,17 +195,9 @@ def _tensor_to_np(lib, tensor):
 # ===========================================
 
 def load_library(dll_path):
-    """CDLL the engine library with its ggml backends discoverable.
-
-    ggml's registry scans default paths for backend modules (libggml-cuda.so,
-    libggml-cpu-*.so): the executable's directory, CWD and GGML_BACKEND_PATH.
-    sd-cli works because it sits next to the backends; inside Python the
-    executable is the venv interpreter and the scan finds nothing —
-    'No devices found!' → failed CPU fallback → LOAD_FAILED (observed on
-    Colab, CLI on the same build was fine). Fix: point GGML_BACKEND_PATH at
-    the engine directory before the library loads (ggml honors it)."""
+    """CDLL the engine library (backend registration is done separately —
+    see _LibraryCache._register_engine_backends)."""
     dll_dir = os.path.abspath(os.path.dirname(dll_path))
-    os.environ.setdefault('GGML_BACKEND_PATH', dll_dir)
     if os.name == 'nt':
         try:
             os.add_dll_directory(dll_dir)
@@ -213,6 +205,82 @@ def load_library(dll_path):
             pass
         return CDLL(dll_path, winmode=0)
     return CDLL(dll_path)
+
+
+def _cpu_variant_score(path):
+    """ggml CPU ISA variants export ggml_backend_score; higher wins."""
+    try:
+        handle = CDLL(path)
+        score_fn = handle.ggml_backend_score
+        score_fn.restype = c_size_t
+        score_fn.argtypes = []
+        return int(score_fn())
+    except (OSError, AttributeError):
+        return -1
+
+
+def _register_engine_backends(dll_dir):
+    """Explicitly register ggml backend modules via ggml_backend_load(path).
+
+    sd-cli finds the backend .so/.dll files because they sit next to the
+    EXECUTABLE; inside Python ggml's default scan (executable dir + CWD +
+    GGML_BACKEND_PATH as a single FILE — a directory there gives
+    'cannot read file data: Is a directory') finds nothing, so the engine
+    reports 'No devices found!' and dies on the CPU fallback (Colab,
+    build 400a530, while sd-cli on the same build worked). We register the
+    backends ourselves the same way ggml does; CPU ISA variants are scored
+    by the exported ggml_backend_score symbol and only the best one loads."""
+    prefix = 'libggml-' if os.name != 'nt' else 'ggml-'
+    ext = '.so' if os.name != 'nt' else '.dll'
+
+    core = None
+    for core_name in (('libggml.so', 'libggml-base.so') if os.name != 'nt'
+                      else ('ggml.dll', 'ggml-base.dll')):
+        try:
+            core = CDLL(os.path.join(dll_dir, core_name))
+            break
+        except OSError:
+            continue
+    if core is None:
+        print('[SDCPP] WARN: ggml core library not found — backend registration skipped.')
+        return
+    try:
+        ggml_backend_load = core.ggml_backend_load
+    except AttributeError:
+        print('[SDCPP] WARN: ggml_backend_load is not exported — backend registration skipped.')
+        return
+    ggml_backend_load.argtypes = [c_char_p]
+    ggml_backend_load.restype = c_void_p
+
+    backends, cpu_variants = [], []
+    try:
+        names = sorted(os.listdir(dll_dir))
+    except OSError as e:
+        print(f'[SDCPP] WARN: cannot list {dll_dir}: {e}')
+        return
+    for name in names:
+        if not (name.startswith(prefix) and name.endswith(ext)):
+            continue
+        stem = name[len(prefix):-len(ext)]
+        if stem.startswith('base'):
+            continue  # core library, not a backend
+        path = os.path.join(dll_dir, name)
+        if stem.startswith('cpu-'):
+            cpu_variants.append((path, _cpu_variant_score(path)))
+        else:
+            backends.append(path)
+    if cpu_variants:
+        best = max(cpu_variants, key=lambda item: item[1])
+        backends.append(best[0])
+        for path, score in cpu_variants:
+            if path != best[0]:
+                print(f'[SDCPP] INFO: CPU variant {os.path.basename(path)} '
+                      f'score={score} — skipped (best: {os.path.basename(best[0])}).')
+
+    for path in backends:
+        reg = ggml_backend_load(path.encode())
+        if not reg:
+            print(f'[SDCPP] WARN: ggml backend failed to load: {path}')
 
 
 def _declare_prototypes(lib):
@@ -620,6 +688,9 @@ class _LibraryCache:
     def get(self, dll_path):
         if self.lib is None or self.dll_path != os.path.abspath(dll_path):
             self.lib = load_library(dll_path)
+            # Register ggml backends (CUDA/CPU) BEFORE the engine touches them:
+            # inside Python ggml's own scan does not see the sdcpp/ directory.
+            _register_engine_backends(os.path.dirname(os.path.abspath(dll_path)))
             _declare_prototypes(self.lib)
             # Route engine logs (stderr by default, invisible in Fooocus console)
             # through Python print so diagnostics reach the Colab/Windows console.
