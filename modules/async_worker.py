@@ -756,6 +756,15 @@ def worker():
 
         if fam == mf.UNSUPPORTED:
             raise NotImplementedError(f'Unsupported checkpoint architecture: {fam}')
+
+        # ЕДИНСТВЕННАЯ проверка маршрута: нативный движок (ldm_patched) умеет
+        # SD15/SDXL/SD2/SDXL-refiner; всё остальное (Flux, SD3, Qwen, unknown,
+        # GGUF) уходит в stable-diffusion.cpp (modules/sdcpp_pipeline.py),
+        # которому передаются все параметры из async_task.
+        async_task.use_sdcpp = fam not in (mf.SD15, mf.SDXL, mf.SD2, mf.SDXL_REFINER)
+        if async_task.use_sdcpp:
+            async_task.refiner_model_name = 'None'   # движок не поддерживает base+refiner
+
         if fam != mf.SD15:
             return False
 
@@ -2048,6 +2057,18 @@ def worker():
 
         width, height = async_task.aspect_ratios_selection.replace('×', ' ').split(' ')[:2]
         width, height = int(width), int(height)
+
+        # stable-diffusion.cpp path: для не-SD/SDXL моделей ниже не выполняется ни
+        # одной строки нативного движка — полный переход на новый движок сразу
+        # после единственной проверки маршрута. Параметры финализируются здесь же
+        # (apply_overrides) и передаются в sdcpp_pipeline целиком из async_task.
+        if async_task.use_sdcpp:
+            from modules import sdcpp_pipeline as _sdcpp_pipeline
+            steps, switch, width, height = apply_overrides(async_task, async_task.steps, height, width)
+            _sdcpp_pipeline.process_with_sdcpp(
+                async_task, steps, switch, width, height, current_progress,
+                progressbar=progressbar, save_and_log=save_and_log, yield_result=yield_result)
+            return
 
         skip_prompt_processing = False
 

@@ -195,4 +195,18 @@ os.makedirs(f"{config.temp_path}{os.path.sep}batch_cleaner", exist_ok=True)
 os.makedirs(f"{config.temp_path}{os.path.sep}batch_cleaner_video", exist_ok=True)
 os.makedirs(f"{config.temp_path}{os.path.sep}batch_caption", exist_ok=True)
 os.makedirs(f"{config.temp_path}{os.path.sep}batch_filters", exist_ok=True)
+# stable-diffusion.cpp engine (sdcpp/): проверка/установка/обновление ДО запуска
+# интерфейса (решение пользователя 28.12 — «весь запуск начинается в
+# entry_with_update»). Сетевой сбой не блокирует старт Fooocus: не-SD генерация
+# позже выдаст точную ошибку и повторит попытку.
+
+try:
+    import modules.sdcpp_manager as sdcpp_manager
+    _sdcpp_dll, _sdcpp_tag = sdcpp_manager.ensure_engine(
+        progress_cb=lambda msg: print(f'[SDCPP] {msg}'))
+    print(f'[SDCPP] Engine ready: {_sdcpp_tag}')
+    del _sdcpp_dll, _sdcpp_tag
+except Exception as e:
+    print(f'[SDCPP] Engine check skipped: {e}')
+
 from webui import *

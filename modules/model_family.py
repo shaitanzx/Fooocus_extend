@@ -6,15 +6,37 @@ SDXL, SD15, SD2, SDXL_REFINER, UNSUPPORTED, UNKNOWN = (
 
 _cache = {}
 
+
+def _read_safetensors_header(path):
+    with open(path, 'rb') as f:
+        n = struct.unpack('<Q', f.read(8))[0]
+        return json.loads(f.read(n))
+
+
+def has_embedded_text_encoders(path):
+    """False → the file contains only the diffusion model, and the engine needs
+    separate t5xxl/clip/vae files; True → text encoders are embedded (single-file).
+
+    Используется только sdcpp-путём (native engine определяет всё сам)."""
+    try:
+        if str(path).endswith('.safetensors'):
+            header = _read_safetensors_header(path)
+            return any(('t5xxl' in k or 'clip.' in k or k.startswith('text_encoders.')
+                        or 'text_model' in k) for k in header)
+        # GGUF exports are diffusion-only by convention (city96-style).
+        return False
+    except Exception as e:
+        print(f'[model_family] embedded-encoder detect failed: {e}')
+        return False
+
+
 def detect_family_from_file(path):
     if path in _cache:
         return _cache[path]
     family = UNKNOWN
     try:
         if str(path).endswith('.safetensors'):
-            with open(path, 'rb') as f:
-                n = struct.unpack('<Q', f.read(8))[0]
-                header = json.loads(f.read(n))
+            header = _read_safetensors_header(path)
             in_ch = header.get('model.diffusion_model.input_blocks.0.0.weight', {}).get('shape', [0, 4])[1]
             ctx = None
             for k, v in header.items():
@@ -59,9 +81,7 @@ def is_sd15_inpaint_file(path):
         if not str(path).endswith(".safetensors"):
             return False
 
-        with open(path, "rb") as f:
-            n = struct.unpack("<Q", f.read(8))[0]
-            header = json.loads(f.read(n))
+        header = _read_safetensors_header(path)
 
         in_channels = header.get(
             "model.diffusion_model.input_blocks.0.0.weight", {}
