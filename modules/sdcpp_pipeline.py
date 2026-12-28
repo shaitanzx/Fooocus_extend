@@ -38,6 +38,28 @@ except Exception:
     translate = None
 
 
+# ===========================================================================
+# ТЕСТОВАЯ КОНФИГУРАЦИЯ (28.12): все параметры захардкожены — зеркало рабочей
+# CLI-команды пользователя (ideogram + vae + llm, cfg 1.0, steps 8, 768x1024).
+# TEST_MODE = False → вернуть обычный путь (параметры из async_task/UI).
+# Ожидаемые файлы: models/checkpoints/<_TEST_MODEL>, models/embeddings/<_TEST_LLM>,
+# models/vae/<_TEST_VAE>. Отсутствие файла → понятная RuntimeError.
+# ===========================================================================
+TEST_MODE = True
+
+_TEST_MODEL = 'Ideogram-4.6-dev-Q6_K.gguf'
+_TEST_VAE = 'diffusion_pytorch_model.safetensors'
+_TEST_LLM = 'qwen3-vl-8b-instruct-q4_k_m.gguf'
+_TEST_PROMPT = '''In a photorealistic, lifelike rendering with natural lighting and true-to-life textures, the image captures a strikingly modernized interpretation of Alice from Wonderland. The central subject is a woman with short, platinum blonde hair styled in a blunt bob, her face framed by soft, slightly tousled strands that catch the light. Her makeup is subtle yet deliberate: defined, dark eyeliner accentuates her intense gaze, and her lips are painted a muted red, contrasting with her pale complexion. Her expression is direct and unflinching — she stares straight into the camera with wide, piercing eyes that convey a mix of defiance, boredom, and quiet menace. She holds a lit cigarette between her fingers, the smoke curling upwards in delicate, wispy tendrils against the dark backdrop. Her attire is a deliberate fusion of Victorian innocence and contemporary rebellion: a blue and white dress reminiscent of Alice’s iconic outfit from Lewis Carroll’s novel, complete with puffy sleeves, ruffled trim, and a frilly hem. The fabric appears to be a heavy cotton or linen blend, detailed with fine lace edging along the cuffs and collar. However, this classic aesthetic is subverted by her heavily tattooed arms — intricate floral designs in black ink cover her forearms and wrists, culminating in vivid, realistic depictions of roses rendered in vibrant reds and deep greens on her right forearm. Her footwear is a stark contrast to the dress: a pair of worn, high-top Converse sneakers with white laces, grounding the otherwise theatrical ensemble in a distinctly modern, rebellious context. The setting is an intimate, slightly cluttered interior that evokes a vintage tea room or study — painted green wood paneling forms the background, beneath which rests a small wooden table laden with teacups and saucers, a white porcelain teapot, and a stack of newspapers. Behind her, a large chalkboard is propped against the wall, its surface inscribed with the word “Сумасшедшая” in elegant cursive script, flanked by delicate floral motifs drawn with chalk. The lighting is soft yet directional, illuminating her face, hands, and clothing while casting gentle shadows that add depth to the scene — particularly around the edges of the cigarette smoke and the intricate details of her tattoos. The color palette is richly saturated yet balanced: deep blues and stark whites dominate her attire, contrasted by the warm browns of the wooden furniture and the muted greens of the walls. The reds in her tattoos serve as a focal point, drawing the eye without overwhelming the composition. Compositionally, she occupies the center of the frame, seated on an old, slightly crooked chair that adds to the scene’s lived-in, nostalgic atmosphere. The camera angle is level and direct — a head-on perspective that forces the viewer into her gaze, creating an intimate, almost confrontational connection. The overall mood is one of quiet rebellion and surreal elegance. It blends the innocence of a classic literary character with the grit of modern street culture, suggesting a world where fantasy and reality are not separate but intertwined in a complex, sometimes unsettling way. The image feels like a staged portrait — carefully composed to evoke both nostalgia and dissonance, inviting the viewer to question what is real and what has been imagined, all while being drawn into the subject’s unwavering gaze.'''
+_TEST_NEGATIVE = ''
+_TEST_STEPS = 8
+_TEST_CFG = 1.0
+_TEST_WIDTH = 768
+_TEST_HEIGHT = 1024
+_TEST_SEED = 42          # дефолт seed нового CLI
+_TEST_IMAGE_NUMBER = 1
+
+
 # ===========================================
 # High-level wrapper (stable-diffusion-cpp-python style)
 # ===========================================
@@ -307,13 +329,15 @@ class StableDiffusion:
 
         img_opts = {
             'prompt': prompt,
-            'negative_prompt': negative_prompt,
             'width': int(width),
             'height': int(height),
             'sample.steps': int(sample_steps),
             'seed': int(seed),
             'batch_count': int(batch_count),
         }
+        # Empty string is an explicit value for the engine — skip it (mirrors CLI).
+        if negative_prompt:
+            img_opts['negative_prompt'] = negative_prompt
         for key, value in (
                 ('sample.method', sample_method),
                 ('sample.scheduler', scheduler),
@@ -511,8 +535,10 @@ _sd_key = None
 _sd_tag = None
 
 
-def _get_sd(async_task, base_path, progressbar):
-    """Cached StableDiffusion instance for the current engine tag + model files."""
+def _get_sd(async_task, base_path, progressbar, force_ctx_opts=None):
+    """Cached StableDiffusion instance for the current engine tag + model files.
+
+    force_ctx_opts — тест-режим: передать контекст напрямую, минуя скан файлов."""
     global _sd, _sd_key, _sd_tag
 
     def _dl_progress(msg):
@@ -521,7 +547,10 @@ def _get_sd(async_task, base_path, progressbar):
     dll, tag = ensure_engine(progress_cb=_dl_progress)
     load_library_cache.get(dll)  # warm-up: load the engine library once
 
-    ctx_opts = _resolve_model_files(async_task, base_path)
+    if force_ctx_opts is not None:
+        ctx_opts = dict(force_ctx_opts)
+    else:
+        ctx_opts = _resolve_model_files(async_task, base_path)
     # TEMPORARY (28.12): минимальный набор — как в рабочем CLI-вызове пользователя
     # (diffusion-model + vae + llm). rng_type и прочие настройки НЕ передаются —
     # дефолты движка. Вернём настройки после проверки рантайма.
@@ -653,11 +682,119 @@ def _map_scheduler(async_task, notices):
 # Main entry (async_worker calls this for every use_sdcpp task)
 # ---------------------------------------------------------------------------
 
+def _find_exact(folder_paths, filename):
+    """Точное имя файла в списке папок (тест-режим), или None."""
+    for folder in folder_paths if isinstance(folder_paths, list) else [folder_paths]:
+        p = os.path.join(folder, filename)
+        if os.path.isfile(p):
+            return p
+    return None
+
+
+def _process_with_sdcpp_test(async_task, steps, switch, width, height, current_progress,
+                             progressbar, save_and_log, yield_result):
+    """ТЕСТ движка (TEST_MODE=True): захардкоженные параметры — зеркало рабочей
+    CLI-команды пользователя. UI-настройки (модель, VAE, промпт, cfg, steps,
+    размеры, seed, стили, wildcards, перевод) игнорируются. Выключить —
+    TEST_MODE = False в начале sdcpp_pipeline.py."""
+    notices = getattr(async_task, 'model_fallback_notices', [])
+    notices.append('SDCPP TEST MODE: hardcoded parameters are in effect (sdcpp_pipeline.py).')
+
+    base_path = _find_exact(config.paths_checkpoints, _TEST_MODEL)
+    if base_path is None:
+        raise RuntimeError(f'SDCPP TEST: model not found: models/checkpoints/{_TEST_MODEL} '
+                           f'(проверьте curl-закачку на Colab)')
+    print(f'[SDCPP TEST] Model: {base_path}')
+    _validate_model_file(base_path)
+
+    llm_path = _find_exact(config.path_embeddings, _TEST_LLM)
+    vae_path = _find_exact(config.path_vae, _TEST_VAE)
+    if llm_path is None:
+        raise RuntimeError(f'SDCPP TEST: llm not found: models/embeddings/{_TEST_LLM}')
+    if vae_path is None:
+        raise RuntimeError(f'SDCPP TEST: vae not found: models/vae/{_TEST_VAE}')
+
+    progressbar(async_task, current_progress, 'Checking stable-diffusion.cpp engine ...')
+    sd = _get_sd(async_task, base_path, progressbar, force_ctx_opts={
+        'diffusion_model_path': base_path,
+        'llm_path': llm_path,
+        'vae_path': vae_path,
+    })
+
+    task = dict(
+        task_seed=_TEST_SEED,
+        task_prompt=_TEST_PROMPT,
+        task_negative_prompt=_TEST_NEGATIVE,
+        positive=[_TEST_PROMPT],
+        negative=[_TEST_NEGATIVE],
+        expansion='',
+        c=None,
+        uc=None,
+        positive_top_k=1,
+        negative_top_k=1,
+        log_positive_prompt=_TEST_PROMPT,
+        log_negative_prompt=_TEST_NEGATIVE,
+        styles=[],
+        sdcpp_prompt=_TEST_PROMPT,
+        sdcpp_negative=_TEST_NEGATIVE,
+    )
+
+    all_steps = max(_TEST_STEPS * _TEST_IMAGE_NUMBER, 1)
+    step_share = (100.0 - current_progress) / float(all_steps)
+
+    def _progress(stage, completed, total, sample_pass, img):
+        if stage == 'sampling':
+            done_share = (float(min(completed, total)) / float(total or 1)) * _TEST_STEPS
+            pct = current_progress + step_share * done_share
+            async_task.yields.append(['preview', (int(pct), f'Sampling step {completed}/{total} ...', img)])
+        elif stage == 'loading':
+            mb = completed // (1024 * 1024) if completed else 0
+            async_task.yields.append(['preview', (
+                int(current_progress), f'SDCPP loading weights: {mb} MB ...', None)])
+        else:
+            async_task.yields.append(['preview', (int(current_progress), f'SDCPP {stage} ...', None)])
+
+    # --- зеркальный вызов: sd-cli --diffusion-model ... --vae ... --llm ...
+    #     -p "..." --cfg-scale 1.0 --steps 8 -H 1024 -W 768 ---
+    images = sd.txt2img(
+        prompt=_TEST_PROMPT,
+        width=_TEST_WIDTH,
+        height=_TEST_HEIGHT,
+        sample_steps=_TEST_STEPS,
+        seed=_TEST_SEED,
+        cfg_scale=_TEST_CFG,
+        progress_callback=_progress,
+        preview_mode=_PREVIEW_MODE,
+        preview_interval=_PREVIEW_INTERVAL,
+        cancel_check=lambda: async_task.last_stop is not False,
+    )
+
+    if not images:
+        async_task.last_stop = False
+        return
+
+    current_progress = int(current_progress + step_share * _TEST_STEPS)
+    if config.default_black_out_nsfw or async_task.black_out_nsfw:
+        progressbar(async_task, current_progress, 'Checking for NSFW content ...')
+        images = [default_censor([im])[0] for im in images]
+
+    progressbar(async_task, current_progress, 'Saving test image to system ...')
+    img_paths = save_and_log(async_task, _TEST_HEIGHT, images, task, False,
+                             _TEST_WIDTH, [], True)
+    yield_result(async_task, img_paths, current_progress, async_task.black_out_nsfw,
+                 False, do_not_show_finished_images=async_task.disable_intermediate_results)
+    return
+
+
 def process_with_sdcpp(async_task, steps, switch, width, height, current_progress,
                        progressbar, save_and_log, yield_result):
     """Plain txt2img path for non-SD/SDXL models. Mirrors the native event
     protocol: task.yields ('preview'/'results') + task.results; `switch`
     (refiner step) is unused — the refiner is not supported by this engine."""
+    if TEST_MODE:
+        return _process_with_sdcpp_test(async_task, steps, switch, width, height,
+                                        current_progress, progressbar, save_and_log,
+                                        yield_result)
     notices = getattr(async_task, 'model_fallback_notices', [])
     base_path = get_file_from_folder_list(async_task.base_model_name, config.paths_checkpoints)
     model_size = _validate_model_file(base_path)
