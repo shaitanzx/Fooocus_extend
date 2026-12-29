@@ -170,24 +170,41 @@ def _engine_log_trampoline(level, text_ptr, _userdata):
 # Tensor conversion helpers
 # ===========================================
 
-def _np_to_tensor(lib, arr):
-    """numpy HWC uint8 RGB → sd_tensor_t U8 [C, W, H]."""
-    arr = np.ascontiguousarray(arr.transpose(2, 1, 0))
-    c, w, h = arr.shape
+def _np_to_tensor(lib, arr, label='tensor'):
+    """numpy HWC uint8 RGB → sd_tensor_t U8 [C, W, H].
+
+    Engine memory layout is pixel-interleaved HWC (docs/guides/c_api.md:
+    'Channels are interleaved', 'NumPy shape is the reverse of sd_tensor
+    shape' — [C, W, H] reversed is [H, W, C])."""
+    arr = np.ascontiguousarray(arr)
+    c, w, h = arr.shape[2], arr.shape[1], arr.shape[0]
     shape = (c_int64 * 3)(c, w, h)
     ptr = arr.ctypes.data_as(c_void_p)
-    return lib.sd_tensor_create(SD_TENSOR_U8, 3, shape, ptr, c_size_t(arr.size))
+    t = lib.sd_tensor_create(SD_TENSOR_U8, 3, shape, ptr, c_size_t(arr.size))
+    print(f'[SDCPP] {label} np->tensor: np(HWC)={arr.shape} -> '
+          f'sd_dims=[C={c},W={w},H={h}] bytes={arr.nbytes}')
+    return t
 
 
-def _tensor_to_np(lib, tensor):
-    """sd_tensor_t U8 [C, W, H] → numpy HWC uint8 RGB (copy)."""
+def _tensor_to_np(lib, tensor, label='tensor'):
+    """sd_tensor_t U8 [C, W, H] → numpy HWC uint8 RGB (copy).
+
+    Dims: 0 = channels, 1 = width, 2 = height; memory is pixel-interleaved
+    HWC (channels fastest) — so the buffer reshapes DIRECTLY to (h, w, c)."""
     c = lib.sd_tensor_dim(tensor, 0)
     w = lib.sd_tensor_dim(tensor, 1)
     h = lib.sd_tensor_dim(tensor, 2)
     size = lib.sd_tensor_byte_size(tensor)
     data = lib.sd_tensor_data(tensor)
     raw = ctypes.string_at(data, size)
-    return np.frombuffer(raw, dtype=np.uint8).reshape(c, w, h).transpose(2, 1, 0).copy()
+    out = np.frombuffer(raw, dtype=np.uint8).reshape(h, w, c).copy()
+    expected = c * w * h
+    print(f'[SDCPP] {label} tensor->np: sd_dims=[C={c},W={w},H={h}] bytes={size} '
+          f'(expected {expected}) head=[{raw[:12].hex(" ")}] -> np(HWC)={out.shape}')
+    if size != expected:
+        print(f'[SDCPP] {label} tensor->np: WARNING byte size mismatch '
+              f'({size} != {expected}) — layout/padding issue?')
+    return out
 
 
 # ===========================================
@@ -542,7 +559,7 @@ class SdCppContext:
                     sample_pass = int(sp.sample_pass)
                     frames = sp.denoised if sp.denoised.frame_count > 0 else sp.noisy
                     if frames.frame_count > 0:
-                        img = _tensor_to_np(self.lib, frames.frames[0])
+                        img = _tensor_to_np(self.lib, frames.frames[0], label='preview')
                 progress_cb(stage, int(p.completed), int(p.total), sample_pass, img)
             except Exception as e:  # callbacks must not throw
                 print(f'[SDCPP] progress callback error: {e}')
@@ -616,7 +633,8 @@ class SdCppContext:
         images, infos = [], []
         try:
             for i in range(self.lib.sd_result_get_image_count(result)):
-                images.append(_tensor_to_np(self.lib, self.lib.sd_result_get_image(result, i)))
+                images.append(_tensor_to_np(self.lib, self.lib.sd_result_get_image(result, i),
+                                            label='result'))
                 info = self.lib.sd_result_get_generation_info(result, i)
                 infos.append(info.decode('utf-8', 'replace') if info else None)
         finally:
