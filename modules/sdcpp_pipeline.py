@@ -764,9 +764,11 @@ MODEL_REFERENCE = {
 
 
 # ---------------------------------------------------------------------------
-# Aux files: движку передаётся всё найденное — он сам решает, что нужно.
-# Сканирование models/embeddings/ по паттернам имени (t5xxl*, clip_l*,
-# clip_g*, qwen2.5*) и дропдаун VAE. Чего не хватает — движок сообщит.
+# Aux-файлы: движку передаётся всё найденное — он сам решает, что нужно.
+# Текстовые энкодеры (llm, t5xxl, clip_l, clip_g) — models/clip/,
+# VAE — models/vae/ (или явный выбор в дропдауне VAE). Сканирование по
+# паттернам имени. Чего не хватает — движок сообщит; при первом обращении
+# компонент скачается автоматически (_download_component).
 # ---------------------------------------------------------------------------
 
 # (ctx_key, [name patterns]) — слепой скан, когда архитектура неизвестна
@@ -779,7 +781,7 @@ _AUX_PATTERNS = [
 
 # ---------------------------------------------------------------------------
 # Архитектура → aux-компоненты (llm/vae/энкодеры). Источники: docs/models/*.md
-# движка. Паттерны проверяются по ИМЕНИ файла в models/embeddings/ (llm,
+# движка. Паттерны проверяются по ИМЕНИ файла в models/clip/ (llm,
 # t5xxl, clip_l, clip_g) и models/vae/ (vae). Отсутствующий компонент →
 # движок сообщит при генерации; явный выбор VAE в дропдауне ВСЕГДА сильнее.
 # Расширять по мере надобности — это каркас для per-family подстановки.
@@ -834,40 +836,39 @@ ARCH_COMPONENTS = {
 # Канонические источники aux-компонентов (docs/models движка). При первом
 # обращении файл скачивается через load_file_from_url (тот же механизм, что
 # в нативной генерации для controlnet/inpaint: кэш-проверка → download);
-# при повторном — просто загрузка с диска. Паттерны имени — как в
-# ARCH_COMPONENTS (искомый файл должен совпасть с одним из них).
+# при повторном — просто загрузка с диска.
 # ---------------------------------------------------------------------------
 SDCPP_COMPONENT_DOWNLOADS = {
-    # llm-энкодеры → models/embeddings/
+    # llm-энкодеры → models/clip/
     'llm:qwen2.5-vl-7b': {
         'url': 'https://huggingface.co/mradermacher/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf',
-        'dir': 'embeddings',
+        'dir': 'clip',
         'name': 'Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf',
     },
     'llm:qwen3-4b': {
         'url': 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf',
-        'dir': 'embeddings',
+        'dir': 'clip',
         'name': 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf',
     },
     'llm:qwen3-vl-8b': {
         'url': 'https://huggingface.co/wareef/Qwen3-VL-8B-Instruct-Q4_K_M-GGUF/resolve/main/qwen3-vl-8b-instruct-q4_k_m.gguf',
-        'dir': 'embeddings',
+        'dir': 'clip',
         'name': 'qwen3-vl-8b-instruct-q4_k_m.gguf',
     },
-    # t5xxl / clip → models/embeddings/
+    # t5xxl / clip → models/clip/
     't5xxl:fp16': {
         'url': 'https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp16.safetensors',
-        'dir': 'embeddings',
+        'dir': 'clip',
         'name': 't5xxl_fp16.safetensors',
     },
     'clip_l:flux': {
         'url': 'https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors',
-        'dir': 'embeddings',
+        'dir': 'clip',
         'name': 'clip_l.safetensors',
     },
     'clip_g:sd3': {
         'url': 'https://huggingface.co/Comfy-Org/stable-diffusion-3.5-fp8/resolve/main/text_encoders/clip_g.safetensors',
-        'dir': 'embeddings',
+        'dir': 'clip',
         'name': 'clip_g.safetensors',
     },
     # VAE → models/vae/
@@ -970,8 +971,12 @@ def _download_component(component_key, progress_cb=None):
     spec = SDCPP_COMPONENT_DOWNLOADS.get(component_key)
     if not spec:
         return None
-    model_dir = (config.path_embeddings if spec['dir'] == 'embeddings'
-                 else config.path_vae)
+    # Текстовые энкодеры (t5xxl/clip_l/clip_g/llm) → models/clip/,
+    # vision-компоненты (llm_vision, mmproj) → models/clip_vision/,
+    # VAE → models/vae/ (папки создаются в config.py при старте).
+    model_dir = {'clip': config.path_clip,
+                 'clip_vision': config.path_clip_vision,
+                 'vae': config.path_vae}[spec['dir']]
     try:
         path = load_file_from_url(url=spec['url'], model_dir=model_dir,
                                   file_name=spec['name'])
@@ -1005,9 +1010,9 @@ def _resolve_model_files(async_task, base_path):
         for key, patterns in components.items():
             if key == 'vae':
                 continue
-            picked = _pick_file_prioritized(config.path_embeddings, patterns)
+            picked = _pick_file_prioritized(config.path_clip, patterns)
             if picked:
-                opts[f'{key}_path'] = get_file_from_folder_list(picked, config.path_embeddings)
+                opts[f'{key}_path'] = get_file_from_folder_list(picked, config.path_clip)
             else:
                 # Автозагрузка при первом обращении (как controlnet/inpaint
                 # в нативной генерации): скачать → повторно просто загрузится.
@@ -1023,20 +1028,20 @@ def _resolve_model_files(async_task, base_path):
                    if k != 'vae' and f'{k}_path' not in opts]
         if missing:
             async_task.model_fallback_notices.append(
-                f'SDCPP [{arch}]: no {"/".join(missing)} found in models/embeddings/ '
+                f'SDCPP [{arch}]: no {"/".join(missing)} found in models/clip/ '
                 f'— falling back to the generic scan.')
         # недостающие (или все, если семья не задала) — слепым сканом
         for key, patterns in _AUX_PATTERNS:
             if f'{key}' in opts:
                 continue
-            picked = _pick_file(config.path_embeddings, patterns)
+            picked = _pick_file(config.path_clip, patterns)
             if picked:
-                opts[key] = get_file_from_folder_list(picked, config.path_embeddings)
+                opts[key] = get_file_from_folder_list(picked, config.path_clip)
     else:
         for key, patterns in _AUX_PATTERNS:
-            picked = _pick_file(config.path_embeddings, patterns)
+            picked = _pick_file(config.path_clip, patterns)
             if picked:
-                opts[key] = get_file_from_folder_list(picked, config.path_embeddings)
+                opts[key] = get_file_from_folder_list(picked, config.path_clip)
 
     # --- VAE: дропдаун (явный выбор) → семейный хинт (+автозагрузка) → не задаём ---
     if async_task.vae_name and async_task.vae_name != 'Default (model)':
@@ -1062,7 +1067,7 @@ def _resolve_model_files(async_task, base_path):
         or 'none'
     async_task.model_fallback_notices.append(
         f'SDCPP components (arch={arch or "unknown"}): {found}. If the engine reports '
-        f'a missing file, place the components into models/embeddings/ and models/vae/.')
+        f'a missing file, place the components into models/clip/ and models/vae/.')
     return opts
 
 
@@ -1241,10 +1246,10 @@ def _process_with_sdcpp_test(async_task, steps, switch, width, height, current_p
     print(f'[SDCPP TEST] Model: {base_path}')
     _validate_model_file(base_path)
 
-    llm_path = _find_exact(config.path_embeddings, _TEST_LLM)
+    llm_path = _find_exact(config.path_clip, _TEST_LLM)
     vae_path = _find_exact(config.path_vae, _TEST_VAE)
     if llm_path is None:
-        raise RuntimeError(f'SDCPP TEST: llm not found: models/embeddings/{_TEST_LLM}')
+        raise RuntimeError(f'SDCPP TEST: llm not found: models/clip/{_TEST_LLM}')
     if vae_path is None:
         raise RuntimeError(f'SDCPP TEST: vae not found: models/vae/{_TEST_VAE}')
 
