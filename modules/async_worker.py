@@ -764,6 +764,8 @@ def worker():
         async_task.use_sdcpp = fam not in (mf.SD15, mf.SDXL, mf.SD2, mf.SDXL_REFINER)
         if async_task.use_sdcpp:
             async_task.refiner_model_name = 'None'   # движок не поддерживает base+refiner
+            async_task.sdcpp_architecture = mf.detect_sdcpp_architecture(base_path)
+            print(f'[SDCPP] Architecture: {async_task.sdcpp_architecture}')
 
         if fam != mf.SD15:
             return False

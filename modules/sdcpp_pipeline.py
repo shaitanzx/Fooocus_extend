@@ -768,13 +768,60 @@ MODEL_REFERENCE = {
 # clip_g*, qwen2.5*) и дропдаун VAE. Чего не хватает — движок сообщит.
 # ---------------------------------------------------------------------------
 
-# (ctx_key, [name patterns])
+# (ctx_key, [name patterns]) — слепой скан, когда архитектура неизвестна
 _AUX_PATTERNS = [
     ('t5xxl_path', ('t5xxl',)),
     ('clip_l_path', ('clip_l',)),
     ('clip_g_path', ('clip_g',)),
     ('llm_path', ('qwen2.5', 'qwen_vl', 'qwen')),
 ]
+
+# ---------------------------------------------------------------------------
+# Архитектура → aux-компоненты (llm/vae/энкодеры). Источники: docs/models/*.md
+# движка. Паттерны проверяются по ИМЕНИ файла в models/embeddings/ (llm,
+# t5xxl, clip_l, clip_g) и models/vae/ (vae). Отсутствующий компонент →
+# движок сообщит при генерации; явный выбор VAE в дропдауне ВСЕГДА сильнее.
+# Расширять по мере надобности — это каркас для per-family подстановки.
+# ---------------------------------------------------------------------------
+ARCH_COMPONENTS = {
+    # Ideogram 4 / 4.6: llm = Qwen3-VL-8B (НЕ Qwen2.5!); VAE = flux2_ae или
+    # diffusion_pytorch_model.safetensors из репо 4.6 (docs/models/ideogram4.md)
+    'ideogram4': {
+        'llm': ('qwen3-vl', 'qwen3', 'qwen'),
+        'vae': ('flux2_ae', 'diffusion_pytorch_model', 'ideogram'),
+    },
+    # FLUX.1 dev/schnell: t5xxl + clip_l; VAE (ae.safetensors) обычно не нужен
+    # для diffusion-only экспортов, но одиночные BFL-файлы содержат всё внутри
+    'flux1': {
+        't5xxl': ('t5xxl',),
+        'clip_l': ('clip_l',),
+    },
+    # FLUX.2: llm-энкодер (mistral-small), VAE flux2_ae (docs/models/flux2.md)
+    'flux2': {
+        'llm': ('mistral',),
+        'vae': ('flux2_ae', 'diffusion_pytorch_model'),
+    },
+    # SD3 / SD3.5: t5xxl + clip_l + clip_g; VAE встроен в чекпойнт
+    'sd3': {
+        't5xxl': ('t5xxl',),
+        'clip_l': ('clip_l',),
+        'clip_g': ('clip_g',),
+    },
+    # Qwen Image / 2.1: llm = Qwen2.5-VL (docs/models/qwen_image.md)
+    'qwen-image': {
+        'llm': ('qwen2.5', 'qwen'),
+    },
+    'qwen-image-2.1': {
+        'llm': ('qwen2.5', 'qwen'),
+    },
+    # Z-Image: энкодер — Qwen2.5-VL-3B (docs/models/z_image.md)
+    'z-image': {
+        'llm': ('qwen2.5', 'qwen'),
+    },
+    'z-image-l2p': {
+        'llm': ('qwen2.5', 'qwen'),
+    },
+}
 
 
 def _pick_file(folder_paths, patterns):
@@ -787,6 +834,20 @@ def _pick_file(folder_paths, patterns):
                     return name
     except OSError:
         pass
+    return None
+
+
+def _pick_file_prioritized(folder_paths, patterns):
+    """Первый файл под первый подходящий паттерн — ПОРЯДОК паттернов важен.
+
+    В отличие от _pick_file (OR-скан по алфавиту): сначала ищем по первому
+    (самому специфичному) паттерну во всей папке, потом по следующему. Так
+    ('qwen3-vl', 'qwen3', 'qwen') не схватит qwen2.5, который просто стоит
+    раньше по алфавиту."""
+    for pattern in patterns:
+        picked = _pick_file(folder_paths, (pattern,))
+        if picked:
+            return picked
     return None
 
 
@@ -818,7 +879,12 @@ def _validate_model_file(path):
 
 
 def _resolve_model_files(async_task, base_path):
-    """Context options for the chosen checkpoint (+ aux encoders/VAE)."""
+    """Context options for the chosen checkpoint (+ aux encoders/VAE).
+
+    По архитектуре (async_task.sdcpp_architecture) подбираются СЕМЕЙНЫЕ
+    llm/vae/энкодеры (ARCH_COMPONENTS — точные паттерны, напр. Ideogram →
+    Qwen3-VL, Qwen-Image → Qwen2.5-VL); неизвестная архитектура → слепой скан
+    (_AUX_PATTERNS). Явный выбор VAE в дропдауне всегда сильнее хинта."""
     opts = {}
     if str(base_path).endswith('.gguf') or not model_family.has_embedded_text_encoders(base_path):
         # diffusion-only файл (GGUF по конвенции / comfy-экспорты)
@@ -827,20 +893,51 @@ def _resolve_model_files(async_task, base_path):
         # одиночный файл с встроенными t5xxl/clip (BFL-формат)
         opts['model_path'] = base_path
 
-    for key, patterns in _AUX_PATTERNS:
-        picked = _pick_file(config.path_embeddings, patterns)
-        if picked:
-            opts[key] = get_file_from_folder_list(picked, config.path_embeddings)
+    arch = getattr(async_task, 'sdcpp_architecture', None)
+    components = ARCH_COMPONENTS.get(arch) if arch else None
 
+    # --- llm/энкодеры: семейные паттерны (по приоритету) → слепой скан как фолбэк ---
+    if components:
+        for key, patterns in components.items():
+            if key == 'vae':
+                continue
+            picked = _pick_file_prioritized(config.path_embeddings, patterns)
+            if picked:
+                opts[f'{key}_path'] = get_file_from_folder_list(picked, config.path_embeddings)
+        missing = [k for k in components
+                   if k != 'vae' and f'{k}_path' not in opts]
+        if missing:
+            async_task.model_fallback_notices.append(
+                f'SDCPP [{arch}]: no {"/".join(missing)} found in models/embeddings/ '
+                f'— falling back to the generic scan.')
+        # недостающие (или все, если семья не задала) — слепым сканом
+        for key, patterns in _AUX_PATTERNS:
+            if f'{key}' in opts:
+                continue
+            picked = _pick_file(config.path_embeddings, patterns)
+            if picked:
+                opts[key] = get_file_from_folder_list(picked, config.path_embeddings)
+    else:
+        for key, patterns in _AUX_PATTERNS:
+            picked = _pick_file(config.path_embeddings, patterns)
+            if picked:
+                opts[key] = get_file_from_folder_list(picked, config.path_embeddings)
+
+    # --- VAE: дропдаун (явный выбор) → семейный хинт → не задаём ---
     if async_task.vae_name and async_task.vae_name != 'Default (model)':
         opts['vae_path'] = get_file_from_folder_list(async_task.vae_name, config.path_vae)
+    elif components and components.get('vae'):
+        picked = _pick_file_prioritized(config.path_vae, components['vae'])
+        if picked:
+            opts['vae_path'] = get_file_from_folder_list(picked, config.path_vae)
+            async_task.model_fallback_notices.append(
+                f'SDCPP [{arch}]: VAE auto-selected by architecture: {picked}.')
 
     found = ', '.join(k for k in opts if k not in ('model_path', 'diffusion_model_path')) \
         or 'none'
     async_task.model_fallback_notices.append(
-        f'SDCPP components: {found}. If the engine reports a missing file, place '
-        f't5xxl*/clip_l*/clip_g*/qwen2.5* into models/embeddings/ '
-        f'(VAE — models/vae/ или дропдаун VAE).')
+        f'SDCPP components (arch={arch or "unknown"}): {found}. If the engine reports '
+        f'a missing file, place the components into models/embeddings/ and models/vae/.')
     return opts
 
 
@@ -1112,7 +1209,9 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
     notices = getattr(async_task, 'model_fallback_notices', [])
     base_path = get_file_from_folder_list(async_task.base_model_name, config.paths_checkpoints)
     model_size = _validate_model_file(base_path)
-    print(f'[SDCPP] Model: {base_path} ({model_size // (1024 * 1024)} MB)')
+    arch = getattr(async_task, 'sdcpp_architecture', None)
+    print(f'[SDCPP] Model: {base_path} ({model_size // (1024 * 1024)} MB) '
+          f'[architecture: {arch or "unknown"}]')
 
     # --- unsupported features: explicit notices, plain generation only ---
     unsupported = [
