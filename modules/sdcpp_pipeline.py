@@ -29,6 +29,7 @@ import numpy as np
 
 from modules import config, model_family
 from modules.constants import MAX_SEED
+from modules.model_loader import load_file_from_url
 from modules.sdcpp_manager import ensure_engine
 from modules.sdcpp_bridge import load_library_cache, get_version, get_commit, SdCppContext
 
@@ -790,37 +791,118 @@ ARCH_COMPONENTS = {
         'llm': ('qwen3-vl', 'qwen3', 'qwen'),
         'vae': ('flux2_ae', 'diffusion_pytorch_model', 'ideogram'),
     },
-    # FLUX.1 dev/schnell: t5xxl + clip_l; VAE (ae.safetensors) обычно не нужен
-    # для diffusion-only экспортов, но одиночные BFL-файлы содержат всё внутри
+    # FLUX.1 dev/schnell: t5xxl + clip_l; VAE = ae.safetensors
+    # (docs/models/flux.md: comfyanonymous/flux_text_encoders, BFL ae)
     'flux1': {
         't5xxl': ('t5xxl',),
         'clip_l': ('clip_l',),
+        'vae': ('ae.safetensors', 'ae.sft', 'flux1'),
     },
     # FLUX.2: llm-энкодер (mistral-small), VAE flux2_ae (docs/models/flux2.md)
     'flux2': {
         'llm': ('mistral',),
         'vae': ('flux2_ae', 'diffusion_pytorch_model'),
     },
-    # SD3 / SD3.5: t5xxl + clip_l + clip_g; VAE встроен в чекпойнт
+    # SD3 / SD3.5: t5xxl + clip_l + clip_g (docs/models/sd3.md); VAE встроен
     'sd3': {
         't5xxl': ('t5xxl',),
         'clip_l': ('clip_l',),
         'clip_g': ('clip_g',),
     },
-    # Qwen Image / 2.1: llm = Qwen2.5-VL (docs/models/qwen_image.md)
+    # Qwen Image / 2.1: llm = Qwen2.5-VL-7B; VAE = qwen_image_vae (docs/models/qwen_image.md)
     'qwen-image': {
         'llm': ('qwen2.5', 'qwen'),
+        'vae': ('qwen_image_vae', 'qwen-image-vae'),
     },
     'qwen-image-2.1': {
         'llm': ('qwen2.5', 'qwen'),
+        'vae': ('qwen_image_vae', 'qwen-image-vae'),
     },
-    # Z-Image: энкодер — Qwen2.5-VL-3B (docs/models/z_image.md)
+    # Z-Image (+L2P): llm = Qwen3-4B-Instruct-2507 (docs/models/z_image.md —
+    # НЕ Qwen2.5!); VAE = FLUX ae (ae.sft/ae.safetensors)
     'z-image': {
-        'llm': ('qwen2.5', 'qwen'),
+        'llm': ('qwen3-4b', 'qwen3', 'qwen'),
+        'vae': ('ae.safetensors', 'ae.sft', 'flux1'),
     },
     'z-image-l2p': {
-        'llm': ('qwen2.5', 'qwen'),
+        'llm': ('qwen3-4b', 'qwen3', 'qwen'),
+        'vae': ('ae.safetensors', 'ae.sft', 'flux1'),
     },
+}
+
+# ---------------------------------------------------------------------------
+# Канонические источники aux-компонентов (docs/models движка). При первом
+# обращении файл скачивается через load_file_from_url (тот же механизм, что
+# в нативной генерации для controlnet/inpaint: кэш-проверка → download);
+# при повторном — просто загрузка с диска. Паттерны имени — как в
+# ARCH_COMPONENTS (искомый файл должен совпасть с одним из них).
+# ---------------------------------------------------------------------------
+SDCPP_COMPONENT_DOWNLOADS = {
+    # llm-энкодеры → models/embeddings/
+    'llm:qwen2.5-vl-7b': {
+        'url': 'https://huggingface.co/mradermacher/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf',
+        'dir': 'embeddings',
+        'name': 'Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf',
+    },
+    'llm:qwen3-4b': {
+        'url': 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf',
+        'dir': 'embeddings',
+        'name': 'Qwen3-4B-Instruct-2507-Q4_K_M.gguf',
+    },
+    'llm:qwen3-vl-8b': {
+        'url': 'https://huggingface.co/wareef/Qwen3-VL-8B-Instruct-Q4_K_M-GGUF/resolve/main/qwen3-vl-8b-instruct-q4_k_m.gguf',
+        'dir': 'embeddings',
+        'name': 'qwen3-vl-8b-instruct-q4_k_m.gguf',
+    },
+    # t5xxl / clip → models/embeddings/
+    't5xxl:fp16': {
+        'url': 'https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp16.safetensors',
+        'dir': 'embeddings',
+        'name': 't5xxl_fp16.safetensors',
+    },
+    'clip_l:flux': {
+        'url': 'https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors',
+        'dir': 'embeddings',
+        'name': 'clip_l.safetensors',
+    },
+    'clip_g:sd3': {
+        'url': 'https://huggingface.co/Comfy-Org/stable-diffusion-3.5-fp8/resolve/main/text_encoders/clip_g.safetensors',
+        'dir': 'embeddings',
+        'name': 'clip_g.safetensors',
+    },
+    # VAE → models/vae/
+    'vae:flux1-ae': {
+        'url': 'https://huggingface.co/black-forest-labs/FLUX.1-dev/resolve/main/ae.safetensors',
+        'dir': 'vae',
+        'name': 'ae.safetensors',
+    },
+    'vae:flux2-ae': {
+        'url': 'https://huggingface.co/black-forest-labs/FLUX.2-dev/resolve/main/vae/flux2_ae.safetensors',
+        'dir': 'vae',
+        'name': 'flux2_ae.safetensors',
+    },
+    'vae:qwen-image': {
+        'url': 'https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors',
+        'dir': 'vae',
+        'name': 'qwen_image_vae.safetensors',
+    },
+    'vae:ideogram': {
+        'url': 'https://huggingface.co/gatilin/ideogram-4.6-dev-vae/resolve/main/diffusion_pytorch_model.safetensors',
+        'dir': 'vae',
+        'name': 'diffusion_pytorch_model.safetensors',
+    },
+}
+
+# (архитектура, ключ компонента из ARCH_COMPONENTS) → ключ SDCPP_COMPONENT_DOWNLOADS
+_ARCH_DOWNLOAD_MAP = {
+    'ideogram4': {'llm': 'llm:qwen3-vl-8b', 'vae': 'vae:ideogram'},
+    'qwen-image': {'llm': 'llm:qwen2.5-vl-7b', 'vae': 'vae:qwen-image'},
+    'qwen-image-2.1': {'llm': 'llm:qwen2.5-vl-7b', 'vae': 'vae:qwen-image'},
+    'z-image': {'llm': 'llm:qwen3-4b', 'vae': 'vae:flux1-ae'},
+    'z-image-l2p': {'llm': 'llm:qwen3-4b', 'vae': 'vae:flux1-ae'},
+    'flux1': {'t5xxl': 't5xxl:fp16', 'clip_l': 'clip_l:flux', 'vae': 'vae:flux1-ae'},
+    'flux2': {'vae': 'vae:flux2-ae'},
+    'sd3': {'t5xxl': 't5xxl:fp16', 'clip_l': 'clip_l:flux', 'clip_g': 'clip_g:sd3'},
 }
 
 
@@ -878,6 +960,28 @@ def _validate_model_file(path):
     return size
 
 
+def _download_component(component_key, progress_cb=None):
+    """Скачать aux-компонент при первом обращении (механизм Fooocus
+    load_file_from_url: кэш-проверка → скачивание; повторно — просто путь).
+
+    component_key — ключ SDCPP_COMPONENT_DOWNLOADS; возвращает полный путь
+    или None (нет источника/сеть недоступна — вызывающий код продолжит без
+    компонента, движок сообщит при генерации)."""
+    spec = SDCPP_COMPONENT_DOWNLOADS.get(component_key)
+    if not spec:
+        return None
+    model_dir = (config.path_embeddings if spec['dir'] == 'embeddings'
+                 else config.path_vae)
+    try:
+        path = load_file_from_url(url=spec['url'], model_dir=model_dir,
+                                  file_name=spec['name'])
+        print(f'[SDCPP] Component ready: {os.path.basename(path)}')
+        return path
+    except Exception as e:
+        print(f'[SDCPP] Component download failed ({component_key}): {e}')
+        return None
+
+
 def _resolve_model_files(async_task, base_path):
     """Context options for the chosen checkpoint (+ aux encoders/VAE).
 
@@ -904,6 +1008,17 @@ def _resolve_model_files(async_task, base_path):
             picked = _pick_file_prioritized(config.path_embeddings, patterns)
             if picked:
                 opts[f'{key}_path'] = get_file_from_folder_list(picked, config.path_embeddings)
+            else:
+                # Автозагрузка при первом обращении (как controlnet/inpaint
+                # в нативной генерации): скачать → повторно просто загрузится.
+                dl_key = _ARCH_DOWNLOAD_MAP.get(arch, {}).get(key)
+                if dl_key:
+                    print(f'[SDCPP] {arch}: {key} not found locally — '
+                          f'auto-downloading ({dl_key}).')
+                    progressbar_cb = getattr(async_task, '_sdcpp_progress_cb', None)
+                    path = _download_component(dl_key, progress_cb=progressbar_cb)
+                    if path:
+                        opts[f'{key}_path'] = path
         missing = [k for k in components
                    if k != 'vae' and f'{k}_path' not in opts]
         if missing:
@@ -923,7 +1038,7 @@ def _resolve_model_files(async_task, base_path):
             if picked:
                 opts[key] = get_file_from_folder_list(picked, config.path_embeddings)
 
-    # --- VAE: дропдаун (явный выбор) → семейный хинт → не задаём ---
+    # --- VAE: дропдаун (явный выбор) → семейный хинт (+автозагрузка) → не задаём ---
     if async_task.vae_name and async_task.vae_name != 'Default (model)':
         opts['vae_path'] = get_file_from_folder_list(async_task.vae_name, config.path_vae)
     elif components and components.get('vae'):
@@ -932,6 +1047,16 @@ def _resolve_model_files(async_task, base_path):
             opts['vae_path'] = get_file_from_folder_list(picked, config.path_vae)
             async_task.model_fallback_notices.append(
                 f'SDCPP [{arch}]: VAE auto-selected by architecture: {picked}.')
+        else:
+            dl_key = _ARCH_DOWNLOAD_MAP.get(arch, {}).get('vae')
+            if dl_key:
+                print(f'[SDCPP] {arch}: vae not found locally — '
+                      f'auto-downloading ({dl_key}).')
+                path = _download_component(dl_key)
+                if path:
+                    opts['vae_path'] = path
+                    async_task.model_fallback_notices.append(
+                        f'SDCPP [{arch}]: VAE auto-downloaded: {os.path.basename(path)}.')
 
     found = ', '.join(k for k in opts if k not in ('model_path', 'diffusion_model_path')) \
         or 'none'
@@ -1253,17 +1378,17 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
     # --- LoRA: [(full_path, multiplier)]. Теги <lora:...> вырезаем из промпта.
     loras_for_log = []
     lora_list = []
-    # for item in async_task.loras:
-    #     enabled, name, weight = item[0], item[1], item[2]
-    #     if enabled and name and name != 'None':
-    #         lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
-    #         loras_for_log.append((name, weight))
-    # if lora_list and str(base_path).endswith('.gguf'):
-    #     notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
-    #     lora_list = []
-    # if lora_list:
-    #     for t in tasks:
-    #         t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
+    for item in async_task.loras:
+        enabled, name, weight = item[0], item[1], item[2]
+        if enabled and name and name != 'None':
+            lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
+            loras_for_log.append((name, weight))
+    if lora_list and str(base_path).endswith('.gguf'):
+        notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
+        lora_list = []
+    if lora_list:
+        for t in tasks:
+            t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
 
     sampler = _map_sampler(async_task, notices)
     scheduler = _map_scheduler(async_task, notices)
