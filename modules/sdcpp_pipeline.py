@@ -1380,20 +1380,20 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
     show_intermediate_results = total_count > 1
     step_share = (100.0 - current_progress) / float(all_steps)
 
-    # --- LoRA: [(full_path, multiplier)]. Теги <lora:...> вырезаем из промпта.
-    loras_for_log = []
-    lora_list = []
-    for item in async_task.loras:
-        enabled, name, weight = item[0], item[1], item[2]
-        if enabled and name and name != 'None':
-            lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
-            loras_for_log.append((name, weight))
-    if lora_list and str(base_path).endswith('.gguf'):
-        notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
-        lora_list = []
-    if lora_list:
-        for t in tasks:
-            t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
+    # # --- LoRA: [(full_path, multiplier)]. Теги <lora:...> вырезаем из промпта.
+    # loras_for_log = []
+    # lora_list = []
+    # for item in async_task.loras:
+    #     enabled, name, weight = item[0], item[1], item[2]
+    #     if enabled and name and name != 'None':
+    #         lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
+    #         loras_for_log.append((name, weight))
+    # if lora_list and str(base_path).endswith('.gguf'):
+    #     notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
+    #     lora_list = []
+    # if lora_list:
+    #     for t in tasks:
+    #         t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
 
     sampler = _map_sampler(async_task, notices)
     scheduler = _map_scheduler(async_task, notices)
@@ -1436,7 +1436,7 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
             # --- размер/шаги/seed/batch (типичные дефолты — MODEL_REFERENCE) ---
             width=int(width),                            # ширина, px: SD1.5 512, SDXL/FLUX/DiT 1024, LongCat 1344, MiniMax-H3/PiD 2048; кратность 8 (SD) / 16 (FLUX/SD3/Qwen/Ideogram)
             height=int(height),                          # высота, px: Z-Image дефолт 720×1280 (вертикаль); Ideogram ≤ 4096×4096
-            sample_steps=int(steps),                     # шаги: Turbo/Lightning 1-4, FLUX.2 klein/Qwen-Turbo 4-8, Ideogram 4.6 12, стандарт 20, Anima 30-50 (в движке капится до 20)
+            #sample_steps=int(steps),                     # шаги: Turbo/Lightning 1-4, FLUX.2 klein/Qwen-Turbo 4-8, Ideogram 4.6 12, стандарт 20, Anima 30-50 (в движке капится до 20)
             seed=int(task['task_seed']),                 # seed (seed+i на изображение партии; <0 → случайный)
             batch_count=1,                               # 1 изображение на вызов — Fooocus сам итерирует партию
 
