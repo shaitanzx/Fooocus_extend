@@ -1,24 +1,24 @@
-# Fooocus glue + StableDiffusion wrapper for stable-diffusion.cpp.
+"""Fooocus glue + StableDiffusion wrapper for stable-diffusion.cpp.
 
-# Stylistic copy of william-murray1204/stable-diffusion-cpp-python (class
-# `StableDiffusion`, simple keyword-argument generation calls), adapted to the
-# migrated opaque C API of leejet/stable-diffusion.cpp. The ctypes layer lives
-# in modules/sdcpp_bridge.py (policy-free); engine install/update in
-# modules/sdcpp_manager.py.
+Stylistic copy of william-murray1204/stable-diffusion-cpp-python (class
+`StableDiffusion`, simple keyword-argument generation calls), adapted to the
+migrated opaque C API of leejet/stable-diffusion.cpp. The ctypes layer lives
+in modules/sdcpp_bridge.py (policy-free); engine install/update in
+modules/sdcpp_manager.py.
 
-# Parameter policy (29.12, после первой успешной генерации):
-# - ALL Fooocus UI parameters (async_task) are forwarded to the engine;
-# - engine parameters WITHOUT a Fooocus UI counterpart are still present in the
-#   pipeline with their engine-default values (documented at each parameter);
-# - a parameter set to None is NOT sent to the engine ("Unset keys retain
-#   existing model-loading and generation defaults" — docs/guides/c_api.md);
-#   this is what keeps model-specific defaults (e.g. Ideogram CFG 1.0) intact.
+Parameter policy (29.12, после первой успешной генерации):
+- ALL Fooocus UI parameters (async_task) are forwarded to the engine;
+- engine parameters WITHOUT a Fooocus UI counterpart are still present in the
+  pipeline with their engine-default values (documented at each parameter);
+- a parameter set to None is NOT sent to the engine ("Unset keys retain
+  existing model-loading and generation defaults" — docs/guides/c_api.md);
+  this is what keeps model-specific defaults (e.g. Ideogram CFG 1.0) intact.
 
-# Scope: PLAIN GENERATION ONLY (txt2img) — no extensions; unsupported features
-# produce explicit notices via async_task.model_fallback_notices. Pixel
-# post-processing mirrors the native flow: NSFW blackout + save_and_log +
-# yield_result.
-
+Scope: PLAIN GENERATION ONLY (txt2img) — no extensions; unsupported features
+produce explicit notices via async_task.model_fallback_notices. Pixel
+post-processing mirrors the native flow: NSFW blackout + save_and_log +
+yield_result.
+"""
 
 import os
 import re
@@ -941,7 +941,9 @@ SDCPP_COMPONENT_DOWNLOADS = {
     },
     # VAE → models/vae/
     'vae:flux1-ae': {
-        'url': 'https://huggingface.co/black-forest-labs/FLUX.1-dev/resolve/main/ae.safetensors',
+        # FLUX.1-dev на HF gated (401 без токена) — открытый repackage Comfy-Org
+        # (Lumina_Image_2.0_Repackaged редиректит на Lumina-Image-2; тот же ae.safetensors)
+        'url': 'https://huggingface.co/Comfy-Org/Lumina-Image-2/resolve/main/split_files/vae/ae.safetensors',
         'dir': 'vae',
         'name': 'ae.safetensors',
     },
@@ -1196,7 +1198,11 @@ def _get_sd(async_task, base_path, progressbar, force_ctx_opts=None):
     if component_opts:
         print('[SDCPP] component options: ' + ', '.join(
             f'{k}={os.path.basename(str(v))}' for k, v in sorted(component_opts.items())))
-        _sd.set_model_options(**component_opts)
+        # sd_ctx_set_model_options ЗАМЕНЯЕТ всю модель-конфигурацию контекста
+        # («It copies the new model configuration into an idle context» — c_api.md),
+        # поэтому передаём базовые опции (model_path/diffusion_model_path) +
+        # компоненты одной пачкой.
+        _sd.set_model_options(**ctx_opts, **component_opts)
     return _sd
 
 
@@ -1466,17 +1472,17 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
     # --- LoRA: [(full_path, multiplier)]. Теги <lora:...> вырезаем из промпта.
     loras_for_log = []
     lora_list = []
-    # for item in async_task.loras:
-    #     enabled, name, weight = item[0], item[1], item[2]
-    #     if enabled and name and name != 'None':
-    #         lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
-    #         loras_for_log.append((name, weight))
-    # if lora_list and str(base_path).endswith('.gguf'):
-    #     notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
-    #     lora_list = []
-    # if lora_list:
-    #     for t in tasks:
-    #         t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
+    for item in async_task.loras:
+        enabled, name, weight = item[0], item[1], item[2]
+        if enabled and name and name != 'None':
+            lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
+            loras_for_log.append((name, weight))
+    if lora_list and str(base_path).endswith('.gguf'):
+        notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
+        lora_list = []
+    if lora_list:
+        for t in tasks:
+            t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
 
     sampler = _map_sampler(async_task, notices)
     scheduler = _map_scheduler(async_task, notices)
@@ -1521,81 +1527,81 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
             height=int(height),                          # высота, px: Z-Image дефолт 720×1280 (вертикаль); Ideogram ≤ 4096×4096
             sample_steps=int(steps),                     # шаги: Turbo/Lightning 1-4, FLUX.2 klein/Qwen-Turbo 4-8, Ideogram 4.6 12, стандарт 20, Anima 30-50 (в движке капится до 20)
             seed=int(task['task_seed']),                 # seed (seed+i на изображение партии; <0 → случайный)
-            # batch_count=1,                               # 1 изображение на вызов — Fooocus сам итерирует партию
+            batch_count=1,                               # 1 изображение на вызов — Fooocus сам итерирует партию
 
-            # # --- сэмплер/шедулер (из UI; None → модельный дефолт) ---
-            # sample_method=sampler,                       # 'euler' (дефолт DiT: FLUX/SD3/Qwen/Ideogram/Z-Image), 'euler_a' (SD1.5), 'dpm++2m' (SDXL), 'lcm' (LCM), 'ddim_trailing' (Lightning), 'dpm++2m_sde', 'heun', 'er_sde', ...
-            # scheduler=scheduler,                         # 'karras' (SD/SDXL), 'beta' (SD3.5), 'logit_normal' (Ideogram 4.6), 'simple' (FLUX.1-schnell), 'flux' (FLUX.1-dev), 'flux2' (FLUX.2), 'llada_image' (LLaDA), 'llada'... полный список SCHEDULER_MAP выше
+            # --- сэмплер/шедулер (из UI; None → модельный дефолт) ---
+            sample_method=sampler,                       # 'euler' (дефолт DiT: FLUX/SD3/Qwen/Ideogram/Z-Image), 'euler_a' (SD1.5), 'dpm++2m' (SDXL), 'lcm' (LCM), 'ddim_trailing' (Lightning), 'dpm++2m_sde', 'heun', 'er_sde', ...
+            scheduler=scheduler,                         # 'karras' (SD/SDXL), 'beta' (SD3.5), 'logit_normal' (Ideogram 4.6), 'simple' (FLUX.1-schnell), 'flux' (FLUX.1-dev), 'flux2' (FLUX.2), 'llada_image' (LLaDA), 'llada'... полный список SCHEDULER_MAP выше
 
-            # # --- guidance ---
-            # cfg_scale=float(async_task.cfg_scale),       # текстовый CFG: SD1.5 7.5, SDXL 5, SD3.5 3.5-4.5, Qwen-Image 4, Anima/MOSS/SeFi 4, Ovis/LLaDA/Lens/Mage-Flow 5, PixArt/Krea2 4.5/3.5, FLUX/Ideogram 4.6/Turbo-модели = 1.0
-            # guidance=float(fast_guidance) if fast_guidance else None,  # distilled_guidance: FLUX.1-dev 3.5, Chroma 2.0-4.0; None → авто (у остальных моделей не используется)
-            # image_cfg=None,                              # image CFG (instruct-pix2pix); в Fooocus UI нет — авто
+            # --- guidance ---
+            cfg_scale=float(async_task.cfg_scale),       # текстовый CFG: SD1.5 7.5, SDXL 5, SD3.5 3.5-4.5, Qwen-Image 4, Anima/MOSS/SeFi 4, Ovis/LLaDA/Lens/Mage-Flow 5, PixArt/Krea2 4.5/3.5, FLUX/Ideogram 4.6/Turbo-модели = 1.0
+            guidance=float(fast_guidance) if fast_guidance else None,  # distilled_guidance: FLUX.1-dev 3.5, Chroma 2.0-4.0; None → авто (у остальных моделей не используется)
+            image_cfg=None,                              # image CFG (instruct-pix2pix); в Fooocus UI нет — авто
 
-            # # --- sampling-экстры (без UI-аналога → дефолт движка) ---
-            # eta=None,                                    # шум ancestral-сэмплеров 0-1 (euler_a, dpm++2s_a); авто по сэмплеру
-            # flow_shift=None,                             # сдвиг flow-моделей: SD3 3.0, Qwen-Image 3.0, Wan 5.0, FLUX 1.0; авто
-            # sigmas=None,                                 # кастомная сигма-сетка (Qwen-2.1-Turbo/SeFi/P-H3 имеют фиксированные пресеты движка; строго убывающая, конец 0.0)
-            # sample_args=None,                            # доп. аргументы сэмплера строкой ('strength_as_noise_level=true,force_first_sigma=true' и т.п.)
+            # --- sampling-экстры (без UI-аналога → дефолт движка) ---
+            eta=None,                                    # шум ancestral-сэмплеров 0-1 (euler_a, dpm++2s_a); авто по сэмплеру
+            flow_shift=None,                             # сдвиг flow-моделей: SD3 3.0, Qwen-Image 3.0, Wan 5.0, FLUX 1.0; авто
+            sigmas=None,                                 # кастомная сигма-сетка (Qwen-2.1-Turbo/SeFi/P-H3 имеют фиксированные пресеты движка; строго убывающая, конец 0.0)
+            sample_args=None,                            # доп. аргументы сэмплера строкой ('strength_as_noise_level=true,force_first_sigma=true' и т.п.)
 
-            # # --- conditioning ---
-            # clip_skip=int(async_task.clip_skip) if async_task.clip_skip and async_task.clip_skip > 1 else None,  # слои CLIP: SD1.5/SDXL 1-2; бессмыслен для FLUX/SD3 (T5) и Qwen/Ideogram (LLM)
-            # loras=lora_list or None,                     # [(путь, вес)]; GGUF-базы не поддерживают LoRA
-            # qwen_image_layers=None,                      # слои Qwen-Image-Layered (640×640, RGBA-VAE); в UI нет
+            # --- conditioning ---
+            clip_skip=int(async_task.clip_skip) if async_task.clip_skip and async_task.clip_skip > 1 else None,  # слои CLIP: SD1.5/SDXL 1-2; бессмыслен для FLUX/SD3 (T5) и Qwen/Ideogram (LLM)
+            loras=lora_list or None,                     # [(путь, вес)]; GGUF-базы не поддерживают LoRA
+            qwen_image_layers=None,                      # слои Qwen-Image-Layered (640×640, RGBA-VAE); в UI нет
 
-            # # --- img2img/inpaint/control/edit (фаза 2; сейчас запрещены notice'ами) ---
-            # init_image=None,                             # входное изображение (numpy HWC) — img2img; размер следует входу у Kontext/edit-моделей
-            # mask_image=None,                             # маска инпейнта (нужен init_image)
-            # ref_images=None,                             # референсы (FLUX.1-Kontext, FLUX.2/3, Qwen-Edit, Ideogram 4.6 edit, LongCat/Krea2/Mage-Flow edit)
-            # control_image=None,                          # ControlNet-условие (numpy HWC); control_net_path в контексте
-            # control_type=None,                           # 'openpose'/'depth'/'canny'/'scribble'/'normal'/'segment'/'tile'/'repaint'
-            # control_strength=None,                       # сила ControlNet 0-1
-            # strength=None,                               # сила denoise img2img 0-1 (дефолт 0.75); MiniT2I/SenseNova считаю от шум-уровня (sample_args)
+            # --- img2img/inpaint/control/edit (фаза 2; сейчас запрещены notice'ами) ---
+            init_image=None,                             # входное изображение (numpy HWC) — img2img; размер следует входу у Kontext/edit-моделей
+            mask_image=None,                             # маска инпейнта (нужен init_image)
+            ref_images=None,                             # референсы (FLUX.1-Kontext, FLUX.2/3, Qwen-Edit, Ideogram 4.6 edit, LongCat/Krea2/Mage-Flow edit)
+            control_image=None,                          # ControlNet-условие (numpy HWC); control_net_path в контексте
+            control_type=None,                           # 'openpose'/'depth'/'canny'/'scribble'/'normal'/'segment'/'tile'/'repaint'
+            control_strength=None,                       # сила ControlNet 0-1
+            strength=None,                               # сила denoise img2img 0-1 (дефолт 0.75); MiniT2I/SenseNova считаю от шум-уровня (sample_args)
 
-            # # --- circular/tileable ---
-            # circular_x=False,                            # бесшовность по X (тороидальный RoPE) — тайлы/паттерны
-            # circular_y=False,                            # бесшовность по Y
+            # --- circular/tileable ---
+            circular_x=False,                            # бесшовность по X (тороидальный RoPE) — тайлы/паттерны
+            circular_y=False,                            # бесшовность по Y
 
-            # # --- vae tiling: Decode VAE тайлами (большое разрешение / мало VRAM) ---
-            # vae_tiling=width * height >= 1536 * 1536,    # авто на больших разрешениях (MiniMax-H3 2048², PiD 2048², hires)
-            # vae_tiling_tile_size_w=None,                 # размер тайла px (0 = авто по модели)
-            # vae_tiling_tile_size_h=None,                 # размер тайла px
-            # vae_tiling_target_overlap=None,              # перекрытие тайлов, доля (0-1, дефолт 0.5)
-            # vae_tiling_rel_size_w=None,                  # относительный размер тайла (доля <1 / число тайлов ≥1)
-            # vae_tiling_rel_size_h=None,
-            # vae_tiling_temporal=None,                    # временные тайлы (видео-VAE Wan/Hunyuan)
-            # vae_tiling_extra_tiling_args=None,           # доп. аргументы тайлинга строкой
+            # --- vae tiling: Decode VAE тайлами (большое разрешение / мало VRAM) ---
+            vae_tiling=width * height >= 1536 * 1536,    # авто на больших разрешениях (MiniMax-H3 2048², PiD 2048², hires)
+            vae_tiling_tile_size_w=None,                 # размер тайла px (0 = авто по модели)
+            vae_tiling_tile_size_h=None,                 # размер тайла px
+            vae_tiling_target_overlap=None,              # перекрытие тайлов, доля (0-1, дефолт 0.5)
+            vae_tiling_rel_size_w=None,                  # относительный размер тайла (доля <1 / число тайлов ≥1)
+            vae_tiling_rel_size_h=None,
+            vae_tiling_temporal=None,                    # временные тайлы (видео-VAE Wan/Hunyuan)
+            vae_tiling_extra_tiling_args=None,           # доп. аргументы тайлинга строкой
 
-            # # --- inference cache: ускорение на многих шагах (без UI-аналога → выкл) ---
-            # cache_mode=None,                             # 'disabled' | 'easycache' (универсально, ~1.2-2×) | 'ucache' (только UNet: SD1.5/SDXL) | 'dbcache'/'cache_dit' (только DiT: FLUX/SD3/Qwen/Z-Image) | 'taylorseer' | 'spectrum'
-            # cache_reuse_threshold=None,                  # порог реюза блока 0-1 (easycache дефолт 0.2)
-            # cache_start_percent=None,                    # начало окна кэша (0.15)
-            # cache_end_percent=None,                      # конец окна кэша (0.95)
-            # cache_error_decay_rate=None,                 # затухание ошибки (1.0)
-            # cache_use_relative_threshold=None,           # относительный порог
-            # cache_reset_error_on_compute=None,           # сброс ошибки при вычислении
-            # cache_fn_compute_blocks=None,                # считать каждый N-й Fn-блок (8)
-            # cache_bn_compute_blocks=None,                # считать каждый N-й Bn-блок (0)
-            # cache_residual_diff_threshold=None,          # порог residual для dbcache (0.08)
-            # cache_max_warmup_steps=None,                 # всегда вычислять первые N шагов (8)
-            # cache_max_cached_steps=None,                 # лимит кэшированных шагов (-1 ∞)
-            # cache_max_continuous_cached_steps=None,      # лимит подряд кэшированных (-1 ∞)
-            # cache_taylorseer_n_derivatives=None,         # TaylorSeer: число производных (1)
-            # cache_taylorseer_skip_interval=None,         # TaylorSeer: интервал пропуска (1)
-            # cache_scm_mask=None,                         # cache_dit: маска шагов '1,1,0,0,...'
-            # cache_scm_policy_dynamic=None,               # SCM-политика dynamic/static
+            # --- inference cache: ускорение на многих шагах (без UI-аналога → выкл) ---
+            cache_mode=None,                             # 'disabled' | 'easycache' (универсально, ~1.2-2×) | 'ucache' (только UNet: SD1.5/SDXL) | 'dbcache'/'cache_dit' (только DiT: FLUX/SD3/Qwen/Z-Image) | 'taylorseer' | 'spectrum'
+            cache_reuse_threshold=None,                  # порог реюза блока 0-1 (easycache дефолт 0.2)
+            cache_start_percent=None,                    # начало окна кэша (0.15)
+            cache_end_percent=None,                      # конец окна кэша (0.95)
+            cache_error_decay_rate=None,                 # затухание ошибки (1.0)
+            cache_use_relative_threshold=None,           # относительный порог
+            cache_reset_error_on_compute=None,           # сброс ошибки при вычислении
+            cache_fn_compute_blocks=None,                # считать каждый N-й Fn-блок (8)
+            cache_bn_compute_blocks=None,                # считать каждый N-й Bn-блок (0)
+            cache_residual_diff_threshold=None,          # порог residual для dbcache (0.08)
+            cache_max_warmup_steps=None,                 # всегда вычислять первые N шагов (8)
+            cache_max_cached_steps=None,                 # лимит кэшированных шагов (-1 ∞)
+            cache_max_continuous_cached_steps=None,      # лимит подряд кэшированных (-1 ∞)
+            cache_taylorseer_n_derivatives=None,         # TaylorSeer: число производных (1)
+            cache_taylorseer_skip_interval=None,         # TaylorSeer: интервал пропуска (1)
+            cache_scm_mask=None,                         # cache_dit: маска шагов '1,1,0,0,...'
+            cache_scm_policy_dynamic=None,               # SCM-политика dynamic/static
 
-            # # --- hires fix: двойной проход (upscale + refine); в UI нет → выкл ---
-            # hires=False,                                 # вкл/выкл второй проход
-            # hires_upscaler=None,                         # 'latent'|'latent_nearest'|'latent_bicubic'|'lanczos'|'nearest'|'model'|... (дефолт latent ×2)
-            # hires_model_path=None,                       # апскейлер-модель (для 'model')
-            # hires_scale=2.0,                             # множитель (если target 0)
-            # hires_target_width=0,                        # целевая ширина (0 = hires_scale)
-            # hires_target_height=0,                       # целевая высота (0 = hires_scale)
-            # hires_steps=0,                               # шаги refine (0 = как базовые)
-            # hires_denoising_strength=0.7,                # denoise refine 0.0001-1
-            # hires_upscale_tile_size=128,                 # тайл model-апскейлера
-            # hires_sigmas=None,                           # своя сигма-сетка refine
+            # --- hires fix: двойной проход (upscale + refine); в UI нет → выкл ---
+            hires=False,                                 # вкл/выкл второй проход
+            hires_upscaler=None,                         # 'latent'|'latent_nearest'|'latent_bicubic'|'lanczos'|'nearest'|'model'|... (дефолт latent ×2)
+            hires_model_path=None,                       # апскейлер-модель (для 'model')
+            hires_scale=2.0,                             # множитель (если target 0)
+            hires_target_width=0,                        # целевая ширина (0 = hires_scale)
+            hires_target_height=0,                       # целевая высота (0 = hires_scale)
+            hires_steps=0,                               # шаги refine (0 = как базовые)
+            hires_denoising_strength=0.7,                # denoise refine 0.0001-1
+            hires_upscale_tile_size=128,                 # тайл model-апскейлера
+            hires_sigmas=None,                           # своя сигма-сетка refine
 
             # --- служебное (не параметры движка) ---
             progress_callback=_progress,                 # прогресс+превью → yields Fooocus
