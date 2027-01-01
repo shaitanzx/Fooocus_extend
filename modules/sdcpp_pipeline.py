@@ -3,15 +3,16 @@
 Stylistic copy of william-murray1204/stable-diffusion-cpp-python (class
 `StableDiffusion`, simple keyword-argument generation calls), adapted to the
 migrated opaque C API of leejet/stable-diffusion.cpp. The ctypes layer lives
-in modules/sdcpp_bridge.py — it is policy-free and forwards exactly the dict
-it receives; engine install/update in modules/sdcpp_manager.py.
+in modules/sdcpp_bridge.py (policy-free); engine install/update in
+modules/sdcpp_manager.py.
 
-TEST_PHASE contract (28.12): the wrapper ACCEPTS all parameters (binding-style
-keyword arguments — this file receives a lot from async_task), but forwards
-ONLY the minimal set to the engine (MINIMAL_CTX_KEYS / MINIMAL_IMG_KEYS).
-Everything else is accepted and ignored with a one-line log note. To enable
-more engine features later, extend the two minimal-key tuples — call sites
-do not change.
+Parameter policy (29.12, после первой успешной генерации):
+- ALL Fooocus UI parameters (async_task) are forwarded to the engine;
+- engine parameters WITHOUT a Fooocus UI counterpart are still present in the
+  pipeline with their engine-default values (documented at each parameter);
+- a parameter set to None is NOT sent to the engine ("Unset keys retain
+  existing model-loading and generation defaults" — docs/guides/c_api.md);
+  this is what keeps model-specific defaults (e.g. Ideogram CFG 1.0) intact.
 
 Scope: PLAIN GENERATION ONLY (txt2img) — no extensions; unsupported features
 produce explicit notices via async_task.model_fallback_notices. Pixel
@@ -43,13 +44,11 @@ except Exception:
 
 
 # ===========================================================================
-# ТЕСТОВАЯ КОНФИГУРАЦИЯ (28.12): все параметры захардкожены — зеркало рабочей
-# CLI-команды пользователя (ideogram + vae + llm, cfg 1.0, steps 8, 768x1024).
-# TEST_MODE = False → вернуть обычный путь (параметры из async_task/UI).
-# Ожидаемые файлы: models/checkpoints/<_TEST_MODEL>, models/embeddings/<_TEST_LLM>,
-# models/vae/<_TEST_VAE>. Отсутствие файла → понятная RuntimeError.
+# ТЕСТОВЫЙ РЕЖИМ (отладка движка 28-29.12): захардкоженные параметры — зеркало
+# рабочей CLI-команды (Ideogram 4.6). После успешной генерации ВЫКЛЮЧЕН.
+# TEST_MODE = True → UI игнорируется, генерация идёт по константам _TEST_*.
 # ===========================================================================
-TEST_MODE = True
+TEST_MODE = False
 
 _TEST_MODEL = 'Ideogram-4.6-dev-Q6_K.gguf'
 _TEST_VAE = 'diffusion_pytorch_model.safetensors'
@@ -65,39 +64,71 @@ _TEST_IMAGE_NUMBER = 1
 
 
 # ===========================================
-# TEST_PHASE minimal set (28.12): only these keys reach the engine.
-# The wrapper accepts everything; extend these tuples to enable more
-# engine features — call sites do not change.
+# Engine key whitelists (docs/guides/c_api.md, "Keys" table).
+# Everything the wrapper sets must be listed here; extend to enable new
+# engine features. extra_options bypasses the whitelist (escape hatch).
 # ===========================================
 
-# Context (model loading): the model file + its text encoders + VAE.
-MINIMAL_CTX_KEYS = frozenset((
-    'model_path',
-    'diffusion_model_path',
-    'high_noise_diffusion_model_path',
-    'uncond_diffusion_model_path',
-    'clip_l_path',
-    'clip_g_path',
-    't5xxl_path',
-    'llm_path',
-    'vae_path',
+# Context keys (model loading; sd_ctx_create / set_model_options).
+ENGINE_CTX_KEYS = frozenset((
+    # model/component files
+    'model_path', 'diffusion_model_path', 'high_noise_diffusion_model_path',
+    'uncond_diffusion_model_path', 'vae_path', 'taesd_path',
+    'clip_l_path', 'clip_g_path', 'clip_vision_path', 't5xxl_path',
+    'llm_path', 'llm_vision_path', 'control_net_path',
+    'embeddings_connectors_path', 'audio_encoder_path', 'audio_vae_path',
+    'tokenizer',
+    # types / prediction / formats
+    'wtype', 'prediction', 'vae_format', 'lora_apply_mode', 'rng_type',
+    'sampler_rng_type', 'tensor_type_rules', 'model_args',
+    # performance / placement
+    'n_threads', 'flash_attn', 'diffusion_flash_attn', 'flash_attn_mode',
+    'sage_attn', 'attn_type', 'attn_scale', 'linear_type', 'linear_scale',
+    'segmented_compute', 'split_mode', 'batched_cfg',
+    'conditioning_cache_size', 'auto_fit', 'enable_mmap', 'eager_load',
+    'run_once', 'disable_prefetch', 'force_sdxl_vae_conv_scale',
+    'backend', 'params_backend', 'max_ram', 'max_vram',
 ))
 
-# Image generation: prompt, size, steps, seed, batch, text CFG.
-MINIMAL_IMG_KEYS = frozenset((
-    'prompt',
-    'negative_prompt',
-    'width',
-    'height',
-    'sample.steps',
-    'seed',
-    'batch_count',
-    'sample.guidance.txt_cfg',
+# Image generation keys (sd_generate_image).
+ENGINE_IMG_KEYS = frozenset((
+    # core
+    'prompt', 'negative_prompt', 'width', 'height', 'seed', 'batch_count',
+    'clip_skip', 'qwen_image_layers', 'strength',
+    # sampling
+    'sample.steps', 'sample.method', 'sample.scheduler', 'sample.eta',
+    'sample.flow_shift', 'sample.sigmas', 'sample.args',
+    'sample.guidance.txt_cfg', 'sample.guidance.img_cfg',
+    'sample.guidance.distilled_guidance',
+    # conditioning extras
+    'loras', 'init_image', 'mask_image', 'ref_images',
+    'control_image', 'control_strength', 'control_type',
+    'circular_x', 'circular_y',
+    # vae tiling
+    'vae_tiling.enabled', 'vae_tiling.tile_size_w', 'vae_tiling.tile_size_h',
+    'vae_tiling.target_overlap', 'vae_tiling.rel_size_w', 'vae_tiling.rel_size_h',
+    'vae_tiling.temporal_tiling', 'vae_tiling.extra_tiling_args',
+    # inference cache
+    'cache.mode', 'cache.reuse_threshold', 'cache.start_percent',
+    'cache.end_percent', 'cache.error_decay_rate',
+    'cache.use_relative_threshold', 'cache.reset_error_on_compute',
+    'cache.fn_compute_blocks', 'cache.bn_compute_blocks',
+    'cache.residual_diff_threshold', 'cache.max_warmup_steps',
+    'cache.max_cached_steps', 'cache.max_continuous_cached_steps',
+    'cache.taylorseer_n_derivatives', 'cache.taylorseer_skip_interval',
+    'cache.scm_mask', 'cache.scm_policy_dynamic',
+    'cache.spectrum_w', 'cache.spectrum_m', 'cache.spectrum_lam',
+    'cache.spectrum_window_size', 'cache.spectrum_flex_window',
+    'cache.spectrum_warmup_steps', 'cache.spectrum_stop_percent',
+    # hires fix
+    'hires.enabled', 'hires.upscaler', 'hires.model_path', 'hires.scale',
+    'hires.target_width', 'hires.target_height', 'hires.steps',
+    'hires.denoising_strength', 'hires.upscale_tile_size', 'hires.sigmas',
 ))
 
 
-def _filter_minimal(options, allowed, label):
-    """Keep only the minimal-set keys; log the ignored ones."""
+def _filter_engine_keys(options, allowed, label):
+    """Keep only whitelisted engine keys; log the ignored ones."""
     kept = {}
     ignored = []
     for key, value in options.items():
@@ -106,7 +137,7 @@ def _filter_minimal(options, allowed, label):
         else:
             ignored.append(key)
     if ignored:
-        print(f'[SDCPP] minimal mode: ignoring {label}: {", ".join(sorted(ignored))}')
+        print(f'[SDCPP] ignoring non-engine {label}: {", ".join(sorted(ignored))}')
     return kept
 
 
@@ -117,10 +148,8 @@ def _filter_minimal(options, allowed, label):
 class StableDiffusion:
     """High-level wrapper for a stable-diffusion.cpp model (opaque C API).
 
-    Accepts ALL parameters (binding-style keyword arguments), but forwards ONLY
-    the minimal set to the engine (MINIMAL_CTX_KEYS / MINIMAL_IMG_KEYS — the
-    TEST_PHASE contract). Ignored options are logged once per call. To enable
-    more engine features, extend those two tuples — call sites do not change.
+    Accepts ALL parameters (binding-style keyword arguments). Set (non-None)
+    values are forwarded to the engine; None keeps the engine/model default.
     `extra_options` is an explicit escape hatch that passes through unfiltered.
 
     Example (mirrors the stable-diffusion-cpp-python README):
@@ -128,58 +157,6 @@ class StableDiffusion:
         >>> sd = StableDiffusion(dll_path, diffusion_model_path="model.gguf",
         ...                      llm_path="qwen3-vl.gguf", vae_path="vae.safetensors")
         >>> images = sd.txt2img(prompt="a lovely cat", width=768, height=1024)
-
-    Unset (None) options keep the engine default.
-
-    Complete engine key reference (key — setter type — operation):
-
-    Context keys (__init__ / set_model_options / extra_options):
-        model_path, diffusion_model_path, high_noise_diffusion_model_path,
-        uncond_diffusion_model_path — string — context;
-        vae_path, taesd_path, clip_l_path, clip_g_path, clip_vision_path,
-        t5xxl_path, llm_path, llm_vision_path, control_net_path,
-        embeddings_connectors_path, audio_encoder_path, audio_vae_path,
-        tokenizer, tensor_type_rules, model_args, backend, params_backend,
-        rpc_servers — string — context;
-        wtype, prediction, vae_format, lora_apply_mode, rng_type,
-        sampler_rng_type, flash_attn_mode, attn_type, linear_type,
-        segmented_compute, split_mode — string — context;
-        n_threads, conditioning_cache_size — int — context;
-        flash_attn, diffusion_flash_attn, sage_attn, batched_cfg, auto_fit,
-        enable_mmap, eager_load, run_once, disable_prefetch,
-        force_sdxl_vae_conv_scale, dry_run — bool — context;
-        attn_scale, linear_scale, max_ram, max_vram — float/string — context.
-
-    Image keys (txt2img / extra_options):
-        prompt, negative_prompt — string; width, height, seed (int64),
-        batch_count, clip_skip, qwen_image_layers — int;
-        strength — float [0..1];
-        sample.steps — int; sample.method / sample.scheduler — string
-        (SAMPLE_METHODS / SCHEDULERS in sdcpp_bridge);
-        sample.guidance.txt_cfg, sample.guidance.img_cfg,
-        sample.guidance.distilled_guidance, sample.eta, sample.flow_shift —
-        float; sample.sigmas — floats (strictly decreasing, ends with 0.0);
-        sample.args — string;
-        loras — list of (path, multiplier);
-        init_image, mask_image, control_image — tensor (HWC uint8 numpy);
-        ref_images — tensors; control_type, control_strength;
-        circular_x, circular_y — bool;
-        vae_tiling.enabled, vae_tiling.tile_size_w, vae_tiling.tile_size_h,
-        vae_tiling.target_overlap, vae_tiling.rel_size_w, vae_tiling.rel_size_h,
-        vae_tiling.temporal_tiling, vae_tiling.extra_tiling_args;
-        cache.mode + cache.reuse_threshold, cache.start_percent,
-        cache.end_percent, cache.error_decay_rate,
-        cache.use_relative_threshold, cache.reset_error_on_compute,
-        cache.fn_compute_blocks, cache.bn_compute_blocks,
-        cache.residual_diff_threshold, cache.max_warmup_steps,
-        cache.max_cached_steps, cache.max_continuous_cached_steps,
-        cache.taylorseer_n_derivatives, cache.taylorseer_skip_interval,
-        cache.scm_mask, cache.scm_policy_dynamic, cache.spectrum_*;
-        hires.enabled, hires.upscaler, hires.model_path, hires.scale,
-        hires.target_width, hires.target_height, hires.steps,
-        hires.denoising_strength, hires.upscale_tile_size, hires.sigmas.
-
-    Preview modes: none / proj / tae / vae.
     """
 
     def __init__(
@@ -243,15 +220,19 @@ class StableDiffusion:
 
         Args:
             dll_path: Path to the engine shared library (from sdcpp_manager).
-            model_path: Path to the full model (all components in one file).
-            diffusion_model_path: Standalone diffusion model (GGUF/Comfy exports).
+            model_path: Path to the full model (all components in one file;
+                SD1.5/SDXL checkpoints, BFL single-file FLUX exports).
+            diffusion_model_path: Standalone diffusion model (GGUF/Comfy exports;
+                FLUX/SD3.5/Qwen/Ideogram GGUF quants).
             high_noise_diffusion_model_path: High-noise expert (Wan 2.2 MoE).
-            uncond_diffusion_model_path: Unconditional transformer (Ideogram 4).
-            vae_path: Standalone VAE.
+            uncond_diffusion_model_path: Unconditional transformer (Ideogram 4;
+                4.6 runs at CFG 1 and does not need it).
+            vae_path: Standalone VAE (Ideogram 4.6 → flux2_ae / its own
+                diffusion_pytorch_model.safetensors; FLUX.1 → ae.safetensors).
             taesd_path: Tiny AutoEncoder for fast preview/decoding (low quality).
             clip_l_path: CLIP-L text encoder (FLUX.1, SD3.5).
             clip_g_path: CLIP-G text encoder (SD3.5).
-            clip_vision_path: CLIP-Vision encoder.
+            clip_vision_path: CLIP-Vision encoder (IP-Adapter/PhotoMaker paths).
             t5xxl_path: T5-XXL text encoder (FLUX.1, SD3.5).
             llm_path: LLM text encoder (Qwen3-VL-8B for Ideogram 4.6,
                 Qwen2.5-VL for Qwen-Image).
@@ -260,36 +241,39 @@ class StableDiffusion:
             embeddings_connectors_path: Embeddings connectors.
             audio_encoder_path / audio_vae_path: Audio components (video models).
             tokenizer: Tokenizer override.
-            wtype: Weight type (sd_type_name + 'auto').
-            prediction: Prediction mode (PREDICTIONS in sdcpp_bridge).
-            vae_format: VAE format ('auto', 'flux', 'sd3', 'flux2', 'wan').
-            lora_apply_mode: 'auto', 'merge' or 'forward'.
+            wtype: Weight type override ('auto' or names from sd_type_name:
+                f32, f16, bf16, q8_0, q6_K, q5_K_M, q4_K_M, ...).
+            prediction: Prediction mode: 'auto', 'eps' (SD1.x), 'v' (SD2),
+                'edm_v', 'flow' (SD3.x), 'flux_flow'.
+            vae_format: VAE format: 'auto', 'flux', 'sd3', 'flux2', 'wan'.
+            lora_apply_mode: 'auto' | 'merge' (immediately) | 'forward'
+                (at runtime; safer with quantized weights).
             rng_type / sampler_rng_type: 'std_default', 'cuda', 'cpu', 'auto'.
             tensor_type_rules: Weight type per tensor pattern
                 (example: "^vae\\.=f16,model\\.=q8_0").
             model_args: Extra model args string.
-            n_threads: Threads (None = engine default = physical cores).
+            n_threads: CPU threads (None = engine default = physical cores).
             flash_attn / diffusion_flash_attn / flash_attn_mode / sage_attn:
-                Attention options (can reduce memory usage significantly).
-            attn_type / attn_scale: Attention override.
-            linear_type / linear_scale: Linear quantization override.
-            segmented_compute / split_mode: Segmented (graph-cut) execution.
-            batched_cfg: Batch CFG.
-            conditioning_cache_size: Conditioning cache.
+                Attention options (reduce memory usage significantly).
+            attn_type / attn_scale: Attention override ('auto','flash','sage',
+                'sage1'..'sage3','int8','sol','spark','off').
+            linear_type / linear_scale: Linear quantization ('auto','i8','raw'
+                or module assignments like 'dit=i8,te=raw').
+            segmented_compute / split_mode: Segmented (graph-cut) execution:
+                'auto'/'on'/'off'; split_mode 'layer'/'row'.
+            batched_cfg: Batch CFG (single UNet pass for CFG — VRAM savings).
+            conditioning_cache_size: Conditioning cache size.
             auto_fit: Auto-fit model to memory budgets.
             enable_mmap: Memory-map model weights.
             eager_load: Read weights up to memory budgets at load.
             run_once: Release each component after its last use per run.
             disable_prefetch: Disable weight prefetch.
             force_sdxl_vae_conv_scale: Apply SDXL conv scale to an explicit VAE.
-            backend / params_backend: ggml backend selection.
+            backend / params_backend: ggml backend selection ('auto', 'cpu',
+                'cuda0', 'cuda', ...; params_backend also 'disk').
             max_ram / max_vram: Memory budgets (e.g. "8GiB", 0 disables).
             extra_options: Raw {key: value} dict for anything else (passes
                 through unfiltered — explicit escape hatch).
-
-        Returns:
-            A StableDiffusion instance (context creation is lazy; model errors
-            surface on the first generation call).
         """
         options = {}
         for key, value in locals().items():
@@ -299,9 +283,9 @@ class StableDiffusion:
         if extra_options:
             options.update(extra_options)
 
-        # TEST_PHASE: only the minimal model-file set reaches the engine;
-        # extra_options is the explicit escape hatch (passes through unfiltered).
-        self.ctx_options = _filter_minimal(options, MINIMAL_CTX_KEYS, 'context options')
+        # Whitelist first; extra_options is the explicit escape hatch
+        # (passes through unfiltered — documented contract).
+        self.ctx_options = _filter_engine_keys(options, ENGINE_CTX_KEYS, 'context options')
         if extra_options:
             self.ctx_options.update(extra_options)
 
@@ -322,14 +306,19 @@ class StableDiffusion:
         sample_steps=20,
         sample_method=None,
         scheduler=None,
+        seed=-1,
         batch_count=1,
+        # --- guidance ---
+        cfg_scale=None,
         image_cfg=None,
         guidance=None,
-        flow_shift=None,
+        # --- sampling extras (engine defaults when None) ---
         eta=None,
+        flow_shift=None,
         sigmas=None,
+        sample_args=None,
+        # --- model conditioning ---
         clip_skip=None,
-        strength=None,
         loras=None,
         init_image=None,
         mask_image=None,
@@ -337,16 +326,49 @@ class StableDiffusion:
         control_image=None,
         control_type=None,
         control_strength=None,
-        vae_tiling=False,
-        vae_tiling_target_overlap=None,
-        vae_tiling_tile_size_w=None,
-        vae_tiling_tile_size_h=None,
+        strength=None,
         qwen_image_layers=None,
         circular_x=False,
         circular_y=False,
+        # --- vae tiling (large resolutions / low VRAM) ---
+        vae_tiling=False,
+        vae_tiling_tile_size_w=None,
+        vae_tiling_tile_size_h=None,
+        vae_tiling_target_overlap=None,
+        vae_tiling_rel_size_w=None,
+        vae_tiling_rel_size_h=None,
+        vae_tiling_temporal=None,
+        vae_tiling_extra_tiling_args=None,
+        # --- inference cache (speed-up on many steps) ---
+        cache_mode=None,
+        cache_reuse_threshold=None,
+        cache_start_percent=None,
+        cache_end_percent=None,
+        cache_error_decay_rate=None,
+        cache_use_relative_threshold=None,
+        cache_reset_error_on_compute=None,
+        cache_fn_compute_blocks=None,
+        cache_bn_compute_blocks=None,
+        cache_residual_diff_threshold=None,
+        cache_max_warmup_steps=None,
+        cache_max_cached_steps=None,
+        cache_max_continuous_cached_steps=None,
+        cache_taylorseer_n_derivatives=None,
+        cache_taylorseer_skip_interval=None,
+        cache_scm_mask=None,
+        cache_scm_policy_dynamic=None,
+        # --- hires fix (two-pass: upscale + refine) ---
+        hires=False,
+        hires_upscaler=None,
+        hires_model_path=None,
+        hires_scale=2.0,
+        hires_target_width=0,
+        hires_target_height=0,
+        hires_steps=0,
+        hires_denoising_strength=0.7,
+        hires_upscale_tile_size=128,
+        hires_sigmas=None,
         # --- engine-side and always active ---
-        seed=-1,
-        cfg_scale=None,
         progress_callback=None,
         preview_mode='proj',
         preview_interval=1,
@@ -356,25 +378,127 @@ class StableDiffusion:
     ):
         """Generate images from a text prompt (plain generation).
 
+        Every parameter below is an engine option from docs/guides/c_api.md.
+        None / False / "" defaults mean "engine/model default" (the key is not
+        sent), which preserves model-specific presets (e.g. Ideogram 4.6 runs
+        euler + logit_normal + CFG 1 by itself).
+
         Args:
             prompt: The prompt to render.
-            negative_prompt: The negative prompt (empty → not sent to the engine).
-            width / height: Image size, in pixel space.
-            sample_steps: Number of sample steps.
-            sample_method: Sampling method (SAMPLE_METHODS; minimal mode: ignored).
-            scheduler: Sigma scheduler (SCHEDULERS; minimal mode: ignored).
+            negative_prompt: The negative prompt (empty → not sent; SD1.5/SDXL
+                use it; FLUX/Ideogram 4.6 mostly ignore it — CFG 1).
+            width / height: Image size, in pixel space. Must be multiple of 8
+                (SD) / 16 (FLUX, SD3, Qwen, Ideogram; sides 256–8192,
+                Ideogram max area 4096×4096).
+            sample_steps: Number of sample steps — официальные дефолты: Turbo
+                (SD/SDXL-Turbo, SDXS) 1, дистиллированные (FLUX.2 klein,
+                Qwen-2.1-Turbo, Krea2-Turbo, Lens-Turbo, LLaDA-Turbo,
+                Mage-Flow-Turbo) 4–8, PiD 4, Z-Image-Turbo 9, Ideogram 4.6 12,
+                Ming 12, P-H3 8, MiniMax-H3-Image 6, стандартные модели 20,
+                Anima официально 30–50 (в движке капается до 20).
+            sample_method: 'euler' (FLUX/SD3/Ideogram/Qwen default), 'euler_a'
+                (SD1.5 default), 'heun', 'dpm2', 'dpm++2s_a', 'dpm++2m'
+                (SDXL universal), 'dpm++2mv2', 'ipndm', 'ipndm_v', 'lcm'
+                (LCM models), 'ddim_trailing' (Lightning), 'tcd',
+                'res_multistep', 'res_2s', 'er_sde', 'euler_cfg_pp',
+                'euler_a_cfg_pp', 'euler_ge', 'dpm++2m_sde', 'dpm++2m_sde_bt',
+                'lms'. None → model default.
+            scheduler: 'discrete' (SD1.5), 'karras' (SD1.5/SDXL general best),
+                'exponential', 'ays' (SD1.x/SDXL/SVD), 'gits', 'sgm_uniform',
+                'simple' (FLUX schnell), 'smoothstep', 'kl_optimal', 'lcm',
+                'bong_tangent', 'ltx2', 'logit_normal' (Ideogram 4.6),
+                'flux2', 'flux' (FLUX.1 dev), 'beta' (SD3.x), 'llada_image'.
+                None → model default.
             seed: RNG seed (< 0 → random).
             batch_count: Number of images per call.
-            cfg_scale: Text CFG (sample.guidance.txt_cfg) — active.
-            image_cfg / guidance / flow_shift / eta / sigmas / clip_skip /
-                strength / loras / init_image / mask_image / ref_images /
-                control_image / control_type / control_strength / vae_tiling /
-                vae_tiling_* / qwen_image_layers / circular_x / circular_y:
-                accepted but IGNORED in minimal mode (one log line per call).
-            progress_callback: Called as progress_callback(stage, completed, total,
-                sample_pass, image_or_None); 'sampling' carries a preview frame
-                (numpy HWC) when previews are enabled.
-            preview_mode: 'proj' (instant, all families), 'tae' or 'vae'.
+            cfg_scale: Text CFG (sample.guidance.txt_cfg) — официальные дефолты
+                моделей: SD1.5/SD2 7.5, SDXL 5, SD3 medium 7, SD3.5 3.5–4.5,
+                Qwen-Image 4, Anima/MOSS/ERNIE/SeFi/SenseNova 4, PixArt 4.5,
+                Krea2 3.5, Chroma 3–3.5, Ovis/LLaDA/Lens/Mage-Flow 5, LongCat 4,
+                MiniT2I 2.5, guidance-distilled модели (FLUX.*, Ideogram 4.6,
+                Turbo-варианты, Qwen-Image-2.1) = 1.0. None → engine default.
+            image_cfg: Image CFG (instruct-pix2pix-style models). None → auto.
+            guidance: Distilled guidance (sample.guidance.distilled_guidance):
+                FLUX.1-dev 3.5, Chroma 2.0–4.0; не используется другими.
+                None → auto.
+            eta: Noise multiplier for ancestral samplers (0.0–1.0; auto per
+                sampler when None).
+            flow_shift: Shift for flow-matching models: SD3.x 3.0,
+                Qwen-Image 3.0, Wan 5.0, FLUX/Kleur 1.0. None → auto.
+            sigmas: Custom sigma schedule, list of floats (strictly
+                decreasing, ends with 0.0, ≥ 2 entries) — replaces scheduler.
+            sample_args: Extra sampler args string (e.g.
+                'strength_as_noise_level=true').
+            clip_skip: Ignore last CLIP layers: SD1.5 typically 1–2, SDXL 1–2;
+                meaningless for FLUX/SD3/Qwen/Ideogram (T5/LLM encoders).
+                None/≤1 → model default.
+            loras: [(full_path, multiplier), ...]. GGUF base models do not
+                support LoRA (engine limitation).
+            init_image: numpy HWC uint8 — img2img starting point.
+            mask_image: numpy HWC uint8 — inpaint mask (needs init_image).
+            ref_images: [numpy HWC uint8, ...] — reference images (FLUX
+                Kontext, Qwen-Image-Edit, Ideogram 4.6 editing).
+            control_image: numpy HWC uint8 — ControlNet condition image.
+            control_type: 'none', 'openpose', 'depth', 'scribble', 'canny',
+                'normal', 'segment', 'tile', 'repaint' (aliases: 'hed',
+                'lineart').
+            control_strength: ControlNet strength 0.0–1.0 (typical 0.6–1.0).
+            strength: img2img denoising strength 0.0–1.0 (default 0.75);
+                share of steps to run (img2img only).
+            qwen_image_layers: Qwen-Image stacked layers count (rare).
+            circular_x / circular_y: Circular RoPE wrapping on x/y axis
+                (seamless/tileable images).
+            vae_tiling: Decode VAE in tiles — big resolutions / low VRAM
+                (e.g. ≥ 1536×1536). Slight seams possible.
+            vae_tiling_tile_size_w / _h: Tile size in pixels (default 0 =
+                auto from model).
+            vae_tiling_target_overlap: Tile overlap, fraction of tile size
+                (0.0–1.0, default 0.5).
+            vae_tiling_rel_size_w / _h: Relative tile size — fraction of the
+                image if < 1, tiles per dimension if ≥ 1 (overrides tile_size).
+            vae_tiling_temporal: Temporal tiling for video VAEs.
+            vae_tiling_extra_tiling_args: Extra tiling args string.
+            cache_mode: Inference cache: 'disabled' (default), 'easycache'
+                (universal, ~1.2–2× faster), 'ucache' (UNet models only),
+                'dbcache'/'cache_dit' (DiT models only: FLUX/SD3/Qwen),
+                'taylorseer', 'spectrum'. Can change output slightly.
+            cache_reuse_threshold: Similarity threshold to reuse a cached
+                block (0–1; easycache default 0.2).
+            cache_start_percent / cache_end_percent: Cache active range of
+                the step schedule (defaults 0.15 / 0.95).
+            cache_error_decay_rate: Error accumulation decay (default 1.0).
+            cache_use_relative_threshold: Interpret threshold relatively.
+            cache_reset_error_on_compute: Reset error counter on compute.
+            cache_fn_compute_blocks / cache_bn_compute_blocks: Force compute
+                every N Fn/Bn blocks (default 8 / 0).
+            cache_residual_diff_threshold: DBCache residual diff threshold
+                (default 0.08).
+            cache_max_warmup_steps: Always-compute warmup steps (default 8).
+            cache_max_cached_steps / cache_max_continuous_cached_steps:
+                Safety caps (-1 = unlimited).
+            cache_taylorseer_n_derivatives / cache_taylorseer_skip_interval:
+                TaylorSeer settings (1 / 1).
+            cache_scm_mask: Cache-DIT steps mask '1,1,0,0,1...' (1=compute).
+            cache_scm_policy_dynamic: SCM policy dynamic (True) / static.
+            hires: Two-pass highres fix: upscale, then refine with the same
+                model. Default latent bilinear ×2.
+            hires_upscaler: 'latent' (default), 'latent_nearest',
+                'latent_nearest_exact', 'latent_antialiased', 'latent_bicubic',
+                'latent_bicubic_antialiased', 'lanczos', 'nearest', 'model'
+                (needs hires_model_path), 'none'.
+            hires_model_path: Model upscaler path (hires_upscaler='model').
+            hires_scale: Upscale factor when target size is not set (default 2).
+            hires_target_width / hires_target_height: Target size (0 = use
+                hires_scale; only one set → square).
+            hires_steps: Refinement steps (0 = inherit sample_steps).
+            hires_denoising_strength: Refinement denoising (0.0001–1, 0.7).
+            hires_upscale_tile_size: Tile size for model upscaler (128).
+            hires_sigmas: Full refinement sigma schedule (overrides steps).
+            progress_callback: Called as progress_callback(stage, completed,
+                total, sample_pass, image_or_None); 'sampling' carries a
+                preview frame (numpy HWC) when previews are enabled.
+            preview_mode: 'proj' (instant, all families), 'tae' (needs
+                taesd_path), 'vae' (slow, exact).
             preview_interval: Preview every Nth logical step.
             preview_denoised: Preview denoised (True) or noisy (False) frames.
             cancel_check: Polled while generating; True → cooperative cancel,
@@ -405,17 +529,18 @@ class StableDiffusion:
         # Empty string is an explicit value for the engine — skip it (mirrors CLI).
         if negative_prompt:
             img_opts['negative_prompt'] = negative_prompt
-        if cfg_scale is not None:
-            img_opts['sample.guidance.txt_cfg'] = float(cfg_scale)
         for key, value in (
                 ('sample.method', sample_method),
                 ('sample.scheduler', scheduler),
+                ('sample.guidance.txt_cfg', cfg_scale),
                 ('sample.guidance.img_cfg', image_cfg),
                 ('sample.guidance.distilled_guidance', guidance),
-                ('sample.flow_shift', flow_shift),
                 ('sample.eta', eta),
+                ('sample.flow_shift', flow_shift),
+                ('sample.args', sample_args),
                 ('clip_skip', clip_skip),
-                ('strength', strength)):
+                ('strength', strength),
+                ('qwen_image_layers', qwen_image_layers)):
             if value is not None:
                 img_opts[key] = value
         if sigmas:
@@ -430,30 +555,65 @@ class StableDiffusion:
             img_opts['ref_images'] = list(ref_images)
         if control_image is not None:
             img_opts['control_image'] = control_image
-            if control_strength is not None:
-                img_opts['control_strength'] = float(control_strength)
         if control_type:
             img_opts['control_type'] = control_type
-        if vae_tiling:
-            img_opts['vae_tiling.enabled'] = True
-            if vae_tiling_target_overlap is not None:
-                img_opts['vae_tiling.target_overlap'] = float(vae_tiling_target_overlap)
-            if vae_tiling_tile_size_w is not None:
-                img_opts['vae_tiling.tile_size_w'] = int(vae_tiling_tile_size_w)
-            if vae_tiling_tile_size_h is not None:
-                img_opts['vae_tiling.tile_size_h'] = int(vae_tiling_tile_size_h)
-        if qwen_image_layers is not None:
-            img_opts['qwen_image_layers'] = int(qwen_image_layers)
+        if control_strength is not None:
+            img_opts['control_strength'] = float(control_strength)
         if circular_x:
             img_opts['circular_x'] = True
         if circular_y:
             img_opts['circular_y'] = True
-        if extra_options:
-            img_opts.update(extra_options)
+        if vae_tiling:
+            img_opts['vae_tiling.enabled'] = True
+            for key, value in (
+                    ('vae_tiling.tile_size_w', vae_tiling_tile_size_w),
+                    ('vae_tiling.tile_size_h', vae_tiling_tile_size_h),
+                    ('vae_tiling.target_overlap', vae_tiling_target_overlap),
+                    ('vae_tiling.rel_size_w', vae_tiling_rel_size_w),
+                    ('vae_tiling.rel_size_h', vae_tiling_rel_size_h),
+                    ('vae_tiling.temporal_tiling', vae_tiling_temporal),
+                    ('vae_tiling.extra_tiling_args', vae_tiling_extra_tiling_args)):
+                if value is not None:
+                    img_opts[key] = value
+        if cache_mode:
+            img_opts['cache.mode'] = cache_mode
+            for key, value in (
+                    ('cache.reuse_threshold', cache_reuse_threshold),
+                    ('cache.start_percent', cache_start_percent),
+                    ('cache.end_percent', cache_end_percent),
+                    ('cache.error_decay_rate', cache_error_decay_rate),
+                    ('cache.use_relative_threshold', cache_use_relative_threshold),
+                    ('cache.reset_error_on_compute', cache_reset_error_on_compute),
+                    ('cache.fn_compute_blocks', cache_fn_compute_blocks),
+                    ('cache.bn_compute_blocks', cache_bn_compute_blocks),
+                    ('cache.residual_diff_threshold', cache_residual_diff_threshold),
+                    ('cache.max_warmup_steps', cache_max_warmup_steps),
+                    ('cache.max_cached_steps', cache_max_cached_steps),
+                    ('cache.max_continuous_cached_steps', cache_max_continuous_cached_steps),
+                    ('cache.taylorseer_n_derivatives', cache_taylorseer_n_derivatives),
+                    ('cache.taylorseer_skip_interval', cache_taylorseer_skip_interval),
+                    ('cache.scm_mask', cache_scm_mask),
+                    ('cache.scm_policy_dynamic', cache_scm_policy_dynamic)):
+                if value is not None:
+                    img_opts[key] = value
+        if hires:
+            img_opts['hires.enabled'] = True
+            if hires_upscaler:
+                img_opts['hires.upscaler'] = hires_upscaler
+            if hires_model_path:
+                img_opts['hires.model_path'] = hires_model_path
+            img_opts['hires.scale'] = float(hires_scale)
+            img_opts['hires.target_width'] = int(hires_target_width)
+            img_opts['hires.target_height'] = int(hires_target_height)
+            img_opts['hires.steps'] = int(hires_steps)
+            img_opts['hires.denoising_strength'] = float(hires_denoising_strength)
+            img_opts['hires.upscale_tile_size'] = int(hires_upscale_tile_size)
+            if hires_sigmas:
+                img_opts['hires.sigmas'] = [float(s) for s in hires_sigmas]
 
-        # TEST_PHASE: only the minimal generation set reaches the engine;
-        # extra_options is the explicit escape hatch (passes through unfiltered).
-        img_opts = _filter_minimal(img_opts, MINIMAL_IMG_KEYS, 'generation options')
+        # Whitelist first; extra_options is the explicit escape hatch
+        # (passes through unfiltered — documented contract).
+        img_opts = _filter_engine_keys(img_opts, ENGINE_IMG_KEYS, 'generation options')
         if extra_options:
             img_opts.update(extra_options)
 
@@ -535,6 +695,71 @@ SCHEDULER_MAP = {
 # by the browser). tae/vae need extra files/decoding cost (phase 2).
 _PREVIEW_MODE = 'proj'
 _PREVIEW_INTERVAL = 1
+
+
+# ---------------------------------------------------------------------------
+# СПРАВОЧНИК МОДЕЛЕЙ ДВИЖКА (docs/models/ + examples/server/recipes/defaults.md,
+# сводка от 2026-10-20; движок применяет эти дефолты САМ при None-параметрах).
+# Формат: модель → (CFG, шаги, размер, заметки).
+# «Guidance-distilled» модели имеют встроенный guidance → CFG внешнего CFG=1.
+# ---------------------------------------------------------------------------
+MODEL_REFERENCE = {
+    # --- FLUX-семейство (BFL; CFG 1 + distilled guidance отдельно) ---
+    'FLUX.1 dev/schnell':      (1.0,  '20/4',   '1024×1024', 'distilled_guidance 3.5; schnell — 4 шага, guidance не нужен'),
+    'FLUX.1 Canny/Depth/Fill': (1.0,  '20',     '1024×1024', 'структурные варианты dev (ControlNet-стиль)'),
+    'FLUX.1 Kontext':          (1.0,  '20',     'по референсу', 'edit-модель: размер следует входному изображению'),
+    'FLUX.2 dev':              (1.0,  '20',     '1024×1024', 'llm-энкодер (mistral-small); VAE flux2'),
+    'FLUX.2 klein 4B/9B':      (1.0,  '4',      '1024×1024', 'дистиллированные, 4 шага'),
+    'FLUX.2 klein base':       (4.0,  '20',     '1024×1024', 'базовые (не дистиллированные)'),
+    'FLUX.3 klein':            (1.0,  '16',     '1024×1024', 'дистиллированная'),
+    'FLUX.3 klein base':       (4.0,  '20',     '1024×1024', 'базовая'),
+    'Chroma':                  (3.0,  '20',     '1024×1024', 'FLUX-совместимая; distilled_guidance 2.0–4.0'),
+    'Chroma1-Radiance':        (3.5,  '20',     '1024×1024', 'вариант Chroma'),
+    # --- Qwen (Alibaba) ---
+    'Qwen-Image':              (4.0,  '20',     '1024×1024', 'true_cfg_scale=4; llm=Qwen2.5-VL'),
+    'Qwen-Image 2.1':          (1.0,  '20',     '1024×1024', 'TAEQI2.1 вместо VAE'),
+    'Qwen-Image 2.1 Turbo':    (1.0,  '8',      '1024×1024', 'фиксированная 8-шаговая сигма-сетка'),
+    # --- Ideogram ---
+    'Ideogram 4':              (7.0,  '20',     '1024×1024', 'нужен uncond-трансформер; per-step guidance'),
+    'Ideogram 4.6':            (1.0,  '12',     '1024×1024', 'TURBO_12: euler+logit_normal; llm=Qwen3-VL-8B; VAE flux2_ae; ≤4096×4096'),
+    # --- Z / Tongyi ---
+    'Z-Image':                 (4.0,  '20',     '720×1280',  'вертикальный дефолт'),
+    'Z-Image Turbo':           (1.0,  '9',      '1024×1024', ''),
+    'Z-Image L2P':             (None, None,     None,        'нет официальных дефолтов'),
+    # --- H3-семейство (Hyper-3) ---
+    'MiniMax-H3-Image':        (1.0,  '6',      '2048×2048', 'минимальный холст 2048²; PDD-сигмы; свой image-VAE'),
+    'P-H3-Image':              (1.0,  '8',      '1024×1024', 'фиксированная P-H3 сигма-сетка'),
+    # --- прочие DiT ---
+    'Krea2 Raw':               (3.5,  '20',     '1024×1024', ''),
+    'Krea2 Turbo':             (1.0,  '8',      '1024×1024', ''),
+    'MOSS-Image (base/sft)':   (3.0,  '20',     '1024×1024', ''),
+    'Anima':                   (4.0,  '20 (30-50)', '1024×1024', 'официально 30–50 шагов / CFG 4–5'),
+    'HiDream-O1 dev':          (1.0,  '20',     '1024×1024', ''),
+    'LongCat Image':           (4.0,  '20',     '1344×768',  'широкий дефолт; edit — 4.5'),
+    'Ovis-Image':              (5.0,  '20',     '1024×1024', 'llm-энкодер'),
+    'ERNIE-Image':             (4.0,  '20',     '1024×1024', 'Turbo: 1.0/8'),
+    'Boogu Image':             (4.0,  '20',     '1024×1024', 'edit: 5.0'),
+    'Mage-Flow':               (5.0,  '20',     '1024×1024', 'Turbo: 1.0/4; edit-варианты'),
+    'SeFi-Image':              (4.0,  '20',     'по референсу', 'Turbo: 4 шага/CFG 1; фиксированный schedule 0.001'),
+    'SenseNova U1.5':          (4.0,  '20',     '1024×1024', 'flow, minit2i_flow prediction'),
+    'MiniT2I':                 (2.5,  '20',     '512×512',   'B/16; L/16 → CFG 6'),
+    'LLaDA-Image':             (5.0,  '20',     '1024×1024', 'диффузия языка; llada_image scheduler; Turbo: 1.0/4'),
+    'Ming-Image Design':       (1.0,  '12',     '1024×1024', ''),
+    'Nucleus-Image':           (None, None,     None,        'см. docs/models движка'),
+    'Fibo 2.0':                (None, None,     None,        'dev/edit-turbo — см. docs/models'),
+    'Lens':                    (5.0,  '20',     '1024×1024', 'base_resolution 1440; Turbo: 1.0/4'),
+    'PiD':                     (1.0,  '4',      '2048×2048', ' standalone-декодер 2K; guidance в генераторе'),
+    'Iris-3B':                 (3.0,  '20',     '1024×1024', ''),
+    'PixArt-alpha/sigma':      (4.5,  '20',     '512/1024',  'alpha-512 / alpha-1024 / sigma'),
+    # --- Distilled SD (турбо-варианты SD1.5/SDXL) ---
+    'SD-Turbo':                (1.0,  '1',      '512×512',   '1 шаг!'),
+    'SDXL-Turbo':              (1.0,  '1',      '512×512',   '1 шаг!'),
+    'SDXS':                    (1.0,  '1',      '512×512',   ''),
+    'SD1.5 / SD2 checkpoint':  (7.5,  '20',     '512/768',   'нативный движок Fooocus'),
+    'SDXL checkpoint':         (5.0,  '20',     '1024×1024', 'нативный движок Fooocus'),
+    'SD3 medium':              (7.0,  '20',     '1024×1024', ''),
+    'SD3.5 large / medium':    (3.5 / 4.5, '20', '1024×1024', 'beta-scheduler'),
+}
 
 
 # ---------------------------------------------------------------------------
@@ -644,7 +869,6 @@ def _get_sd(async_task, base_path, progressbar, force_ctx_opts=None):
         ctx_opts = dict(force_ctx_opts)
     else:
         ctx_opts = _resolve_model_files(async_task, base_path)
-    # Класс StableDiffusion фильтрует до минимального набора (MINIMAL_CTX_KEYS).
 
     key = repr(sorted(ctx_opts.items()))
     if _sd is not None and (_sd_key != key or _sd_tag != tag):
@@ -770,7 +994,7 @@ def _map_scheduler(async_task, notices):
 
 
 # ---------------------------------------------------------------------------
-# TEST MODE
+# TEST MODE (off after the first successful generation; kept for debugging)
 # ---------------------------------------------------------------------------
 
 def _find_exact(folder_paths, filename):
@@ -785,16 +1009,13 @@ def _find_exact(folder_paths, filename):
 def _process_with_sdcpp_test(async_task, steps, switch, width, height, current_progress,
                              progressbar, save_and_log, yield_result):
     """ТЕСТ движка (TEST_MODE=True): захардкоженные параметры — зеркало рабочей
-    CLI-команды пользователя. UI-настройки (модель, VAE, промпт, cfg, steps,
-    размеры, seed, стили, wildcards, перевод) игнорируются. Выключить —
-    TEST_MODE = False в начале sdcpp_pipeline.py."""
+    CLI-команды. UI игнорируется. Выключено — TEST_MODE = False."""
     notices = getattr(async_task, 'model_fallback_notices', [])
     notices.append('SDCPP TEST MODE: hardcoded parameters are in effect (sdcpp_pipeline.py).')
 
     base_path = _find_exact(config.paths_checkpoints, _TEST_MODEL)
     if base_path is None:
-        raise RuntimeError(f'SDCPP TEST: model not found: models/checkpoints/{_TEST_MODEL} '
-                           f'(проверьте curl-закачку на Colab)')
+        raise RuntimeError(f'SDCPP TEST: model not found: models/checkpoints/{_TEST_MODEL}')
     print(f'[SDCPP TEST] Model: {base_path}')
     _validate_model_file(base_path)
 
@@ -845,8 +1066,6 @@ def _process_with_sdcpp_test(async_task, steps, switch, width, height, current_p
         else:
             async_task.yields.append(['preview', (int(current_progress), f'SDCPP {stage} ...', None)])
 
-    # --- зеркальный вызов: sd-cli --diffusion-model ... --vae ... --llm ...
-    #     -p "..." --cfg-scale 1.0 --steps 8 -H 1024 -W 768 ---
     images = sd.txt2img(
         prompt=_TEST_PROMPT,
         width=_TEST_WIDTH,
@@ -973,27 +1192,104 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
             else:
                 async_task.yields.append(['preview', (int(_base), f'SDCPP {stage} ...', None)])
 
-        # --- все параметры из async_task уходят в обёртку; обёртка сама
-        # передаёт движку только минимальный набор (MINIMAL_IMG_KEYS) ---
+        # ===================================================================
+        # Все параметры движка в одном вызове (см. MODEL_REFERENCE выше —
+        # дефолты всех поддерживаемых моделей; движок применяет их сам при
+        # None). Источники: из Fooocus UI (async_task) — что настроил
+        # пользователь; без UI-аналога — дефолт движка (None = ключ НЕ
+        # отправляется → модель берёт свой пресет из recipes).
+        # ===================================================================
         images = sd.txt2img(
-            prompt=task['sdcpp_prompt'],
-            negative_prompt=task['sdcpp_negative'],
-            width=int(width),
-            height=int(height),
-            sample_steps=int(steps),
-            sample_method=sampler,
-            scheduler=scheduler,
-            seed=int(task['task_seed']),
-            batch_count=1,
-            cfg_scale=float(async_task.cfg_scale),
-            guidance=float(fast_guidance) if fast_guidance else None,
-            clip_skip=int(async_task.clip_skip) if async_task.clip_skip and async_task.clip_skip > 1 else None,
-            loras=lora_list or None,
-            vae_tiling=width * height >= 1536 * 1536,
-            progress_callback=_progress,
-            preview_mode=_PREVIEW_MODE,
-            preview_interval=_PREVIEW_INTERVAL,
-            cancel_check=lambda: async_task.last_stop is not False,
+            # --- промпты: text conditioning модели ---
+            prompt=task['sdcpp_prompt'],                 # позитивный промпт (все модели; для llm-энкодерных (Qwen/Ideogram/FLUX.2/Ovis) — естественный язык)
+            negative_prompt=task['sdcpp_negative'],      # негатив: работает у SD1.5/SDXL/SD3.5/Qwen/Anima/MOSS/PixArt; у FLUX/Ideogram 4.6 (CFG 1) игнорируется
+
+            # --- размер/шаги/seed/batch (типичные дефолты — MODEL_REFERENCE) ---
+            width=int(width),                            # ширина, px: SD1.5 512, SDXL/FLUX/DiT 1024, LongCat 1344, MiniMax-H3/PiD 2048; кратность 8 (SD) / 16 (FLUX/SD3/Qwen/Ideogram)
+            height=int(height),                          # высота, px: Z-Image дефолт 720×1280 (вертикаль); Ideogram ≤ 4096×4096
+            sample_steps=int(steps),                     # шаги: Turbo/Lightning 1-4, FLUX.2 klein/Qwen-Turbo 4-8, Ideogram 4.6 12, стандарт 20, Anima 30-50 (в движке капится до 20)
+            seed=int(task['task_seed']),                 # seed (seed+i на изображение партии; <0 → случайный)
+            batch_count=1,                               # 1 изображение на вызов — Fooocus сам итерирует партию
+
+            # --- сэмплер/шедулер (из UI; None → модельный дефолт) ---
+            sample_method=sampler,                       # 'euler' (дефолт DiT: FLUX/SD3/Qwen/Ideogram/Z-Image), 'euler_a' (SD1.5), 'dpm++2m' (SDXL), 'lcm' (LCM), 'ddim_trailing' (Lightning), 'dpm++2m_sde', 'heun', 'er_sde', ...
+            scheduler=scheduler,                         # 'karras' (SD/SDXL), 'beta' (SD3.5), 'logit_normal' (Ideogram 4.6), 'simple' (FLUX.1-schnell), 'flux' (FLUX.1-dev), 'flux2' (FLUX.2), 'llada_image' (LLaDA), 'llada'... полный список SCHEDULER_MAP выше
+
+            # --- guidance ---
+            cfg_scale=float(async_task.cfg_scale),       # текстовый CFG: SD1.5 7.5, SDXL 5, SD3.5 3.5-4.5, Qwen-Image 4, Anima/MOSS/SeFi 4, Ovis/LLaDA/Lens/Mage-Flow 5, PixArt/Krea2 4.5/3.5, FLUX/Ideogram 4.6/Turbo-модели = 1.0
+            guidance=float(fast_guidance) if fast_guidance else None,  # distilled_guidance: FLUX.1-dev 3.5, Chroma 2.0-4.0; None → авто (у остальных моделей не используется)
+            image_cfg=None,                              # image CFG (instruct-pix2pix); в Fooocus UI нет — авто
+
+            # --- sampling-экстры (без UI-аналога → дефолт движка) ---
+            eta=None,                                    # шум ancestral-сэмплеров 0-1 (euler_a, dpm++2s_a); авто по сэмплеру
+            flow_shift=None,                             # сдвиг flow-моделей: SD3 3.0, Qwen-Image 3.0, Wan 5.0, FLUX 1.0; авто
+            sigmas=None,                                 # кастомная сигма-сетка (Qwen-2.1-Turbo/SeFi/P-H3 имеют фиксированные пресеты движка; строго убывающая, конец 0.0)
+            sample_args=None,                            # доп. аргументы сэмплера строкой ('strength_as_noise_level=true,force_first_sigma=true' и т.п.)
+
+            # --- conditioning ---
+            clip_skip=int(async_task.clip_skip) if async_task.clip_skip and async_task.clip_skip > 1 else None,  # слои CLIP: SD1.5/SDXL 1-2; бессмыслен для FLUX/SD3 (T5) и Qwen/Ideogram (LLM)
+            loras=lora_list or None,                     # [(путь, вес)]; GGUF-базы не поддерживают LoRA
+            qwen_image_layers=None,                      # слои Qwen-Image-Layered (640×640, RGBA-VAE); в UI нет
+
+            # --- img2img/inpaint/control/edit (фаза 2; сейчас запрещены notice'ами) ---
+            init_image=None,                             # входное изображение (numpy HWC) — img2img; размер следует входу у Kontext/edit-моделей
+            mask_image=None,                             # маска инпейнта (нужен init_image)
+            ref_images=None,                             # референсы (FLUX.1-Kontext, FLUX.2/3, Qwen-Edit, Ideogram 4.6 edit, LongCat/Krea2/Mage-Flow edit)
+            control_image=None,                          # ControlNet-условие (numpy HWC); control_net_path в контексте
+            control_type=None,                           # 'openpose'/'depth'/'canny'/'scribble'/'normal'/'segment'/'tile'/'repaint'
+            control_strength=None,                       # сила ControlNet 0-1
+            strength=None,                               # сила denoise img2img 0-1 (дефолт 0.75); MiniT2I/SenseNova считаю от шум-уровня (sample_args)
+
+            # --- circular/tileable ---
+            circular_x=False,                            # бесшовность по X (тороидальный RoPE) — тайлы/паттерны
+            circular_y=False,                            # бесшовность по Y
+
+            # --- vae tiling: Decode VAE тайлами (большое разрешение / мало VRAM) ---
+            vae_tiling=width * height >= 1536 * 1536,    # авто на больших разрешениях (MiniMax-H3 2048², PiD 2048², hires)
+            vae_tiling_tile_size_w=None,                 # размер тайла px (0 = авто по модели)
+            vae_tiling_tile_size_h=None,                 # размер тайла px
+            vae_tiling_target_overlap=None,              # перекрытие тайлов, доля (0-1, дефолт 0.5)
+            vae_tiling_rel_size_w=None,                  # относительный размер тайла (доля <1 / число тайлов ≥1)
+            vae_tiling_rel_size_h=None,
+            vae_tiling_temporal=None,                    # временные тайлы (видео-VAE Wan/Hunyuan)
+            vae_tiling_extra_tiling_args=None,           # доп. аргументы тайлинга строкой
+
+            # --- inference cache: ускорение на многих шагах (без UI-аналога → выкл) ---
+            cache_mode=None,                             # 'disabled' | 'easycache' (универсально, ~1.2-2×) | 'ucache' (только UNet: SD1.5/SDXL) | 'dbcache'/'cache_dit' (только DiT: FLUX/SD3/Qwen/Z-Image) | 'taylorseer' | 'spectrum'
+            cache_reuse_threshold=None,                  # порог реюза блока 0-1 (easycache дефолт 0.2)
+            cache_start_percent=None,                    # начало окна кэша (0.15)
+            cache_end_percent=None,                      # конец окна кэша (0.95)
+            cache_error_decay_rate=None,                 # затухание ошибки (1.0)
+            cache_use_relative_threshold=None,           # относительный порог
+            cache_reset_error_on_compute=None,           # сброс ошибки при вычислении
+            cache_fn_compute_blocks=None,                # считать каждый N-й Fn-блок (8)
+            cache_bn_compute_blocks=None,                # считать каждый N-й Bn-блок (0)
+            cache_residual_diff_threshold=None,          # порог residual для dbcache (0.08)
+            cache_max_warmup_steps=None,                 # всегда вычислять первые N шагов (8)
+            cache_max_cached_steps=None,                 # лимит кэшированных шагов (-1 ∞)
+            cache_max_continuous_cached_steps=None,      # лимит подряд кэшированных (-1 ∞)
+            cache_taylorseer_n_derivatives=None,         # TaylorSeer: число производных (1)
+            cache_taylorseer_skip_interval=None,         # TaylorSeer: интервал пропуска (1)
+            cache_scm_mask=None,                         # cache_dit: маска шагов '1,1,0,0,...'
+            cache_scm_policy_dynamic=None,               # SCM-политика dynamic/static
+
+            # --- hires fix: двойной проход (upscale + refine); в UI нет → выкл ---
+            hires=False,                                 # вкл/выкл второй проход
+            hires_upscaler=None,                         # 'latent'|'latent_nearest'|'latent_bicubic'|'lanczos'|'nearest'|'model'|... (дефолт latent ×2)
+            hires_model_path=None,                       # апскейлер-модель (для 'model')
+            hires_scale=2.0,                             # множитель (если target 0)
+            hires_target_width=0,                        # целевая ширина (0 = hires_scale)
+            hires_target_height=0,                       # целевая высота (0 = hires_scale)
+            hires_steps=0,                               # шаги refine (0 = как базовые)
+            hires_denoising_strength=0.7,                # denoise refine 0.0001-1
+            hires_upscale_tile_size=128,                 # тайл model-апскейлера
+            hires_sigmas=None,                           # своя сигма-сетка refine
+
+            # --- служебное (не параметры движка) ---
+            progress_callback=_progress,                 # прогресс+превью → yields Fooocus
+            preview_mode=_PREVIEW_MODE,                  # 'proj' — мгновенный превью всех семейств
+            preview_interval=_PREVIEW_INTERVAL,          # превью каждый шаг
+            cancel_check=lambda: async_task.last_stop is not False,  # Stop → кооперативная отмена
         )
 
         if not images:
