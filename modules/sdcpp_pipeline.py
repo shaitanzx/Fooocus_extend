@@ -1253,17 +1253,17 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
     # --- LoRA: [(full_path, multiplier)]. Теги <lora:...> вырезаем из промпта.
     loras_for_log = []
     lora_list = []
-    for item in async_task.loras:
-        enabled, name, weight = item[0], item[1], item[2]
-        if enabled and name and name != 'None':
-            lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
-            loras_for_log.append((name, weight))
-    if lora_list and str(base_path).endswith('.gguf'):
-        notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
-        lora_list = []
-    if lora_list:
-        for t in tasks:
-            t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
+    # for item in async_task.loras:
+    #     enabled, name, weight = item[0], item[1], item[2]
+    #     if enabled and name and name != 'None':
+    #         lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
+    #         loras_for_log.append((name, weight))
+    # if lora_list and str(base_path).endswith('.gguf'):
+    #     notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
+    #     lora_list = []
+    # if lora_list:
+    #     for t in tasks:
+    #         t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
 
     sampler = _map_sampler(async_task, notices)
     scheduler = _map_scheduler(async_task, notices)
