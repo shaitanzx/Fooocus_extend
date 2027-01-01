@@ -219,7 +219,8 @@ path_translator = get_dir_or_set_default('path_translator','../models/translator
 path_ic_light = get_dir_or_set_default('path_ic_light','../models/ic_light/', make_directory=True)
 
 path_outputs = get_path_output()
-
+for _sdcpp_folder in (os.path.join(paths_checkpoints[0], 'ideogram'),
+                      os.path.join(paths_loras[0], 'ideogram')):
 
 def get_config_item_or_set_default(key, default_value, validator, disable_empty_as_none=False, expected_type=None):
     global config_dict, visited_keys
