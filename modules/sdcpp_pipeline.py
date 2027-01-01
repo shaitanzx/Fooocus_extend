@@ -1380,9 +1380,9 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
     show_intermediate_results = total_count > 1
     step_share = (100.0 - current_progress) / float(all_steps)
 
-    # # --- LoRA: [(full_path, multiplier)]. Теги <lora:...> вырезаем из промпта.
-    # loras_for_log = []
-    # lora_list = []
+    # --- LoRA: [(full_path, multiplier)]. Теги <lora:...> вырезаем из промпта.
+    loras_for_log = []
+    lora_list = []
     # for item in async_task.loras:
     #     enabled, name, weight = item[0], item[1], item[2]
     #     if enabled and name and name != 'None':
