@@ -632,6 +632,12 @@ class StableDiffusion:
     # Management
     # -------------------------------------------
 
+    def engine_family(self):
+        """Семейство модели ОТ ДВИЖКА (sd_get_model_version_name — тот же
+        family-probe, что печатает 'Detected model family: Flux' в логе).
+        Читает метаданные файла модели (без загрузки весов)."""
+        return self._ctx.model_name()
+
     @property
     def model(self):
         """Underlying SdCppContext (low-level generate_image etc.)."""
@@ -764,11 +770,10 @@ MODEL_REFERENCE = {
 
 
 # ---------------------------------------------------------------------------
-# Aux-файлы: движку передаётся всё найденное — он сам решает, что нужно.
+# Aux files: движку передаётся всё найденное — он сам решает, что нужно.
 # Текстовые энкодеры (llm, t5xxl, clip_l, clip_g) — models/clip/,
-# VAE — models/vae/ (или явный выбор в дропдауне VAE). Сканирование по
-# паттернам имени. Чего не хватает — движок сообщит; при первом обращении
-# компонент скачается автоматически (_download_component).
+# VAE — models/vae/ (или явный выбор в дропдауне VAE). Чего не хватает —
+# движок сообщит; при первом обращении компонент скачается автоматически.
 # ---------------------------------------------------------------------------
 
 # (ctx_key, [name patterns]) — слепой скан, когда архитектура неизвестна
@@ -780,8 +785,9 @@ _AUX_PATTERNS = [
 ]
 
 # ---------------------------------------------------------------------------
-# Архитектура → aux-компоненты (llm/vae/энкодеры). Источники: docs/models/*.md
-# движка. Паттерны проверяются по ИМЕНИ файла в models/clip/ (llm,
+# Архитектура → aux-компоненты (llm/vae/энкодеры). Архитектуру определяет
+# сам движок (family-probe). Источники паттернов: docs/models/*.md движка.
+# Паттерны проверяются по ИМЕНИ файла в models/clip/ (llm,
 # t5xxl, clip_l, clip_g) и models/vae/ (vae). Отсутствующий компонент →
 # движок сообщит при генерации; явный выбор VAE в дропдауне ВСЕГДА сильнее.
 # Расширять по мере надобности — это каркас для per-family подстановки.
@@ -830,7 +836,69 @@ ARCH_COMPONENTS = {
         'llm': ('qwen3-4b', 'qwen3', 'qwen'),
         'vae': ('ae.safetensors', 'ae.sft', 'flux1'),
     },
+    # Chroma / Chroma1-Radiance: FLUX-совместимые — t5xxl + clip_l
+    'chroma': {
+        't5xxl': ('t5xxl',),
+        'clip_l': ('clip_l',),
+        'vae': ('ae.safetensors', 'ae.sft', 'flux1'),
+    },
+    'chroma-radiance': {
+        't5xxl': ('t5xxl',),
+        'clip_l': ('clip_l',),
+        'vae': ('ae.safetensors', 'ae.sft', 'flux1'),
+    },
+    # FLUX.3 Klein: TODO — уточнить энкодеры по docs/models/flux3.md
+    # (пока семейство FLUX-энкодеров t5xxl+clip_l)
+    'flux3': {
+        't5xxl': ('t5xxl',),
+        'clip_l': ('clip_l',),
+        'vae': ('ae.safetensors', 'ae.sft', 'flux1'),
+    },
 }
+
+# ---------------------------------------------------------------------------
+# Карта: строка семейства ОТ ДВИЖКА (sd_get_model_version_name — тот же
+# family-probe, что печатает "Detected model family: Flux") → архитектура.
+# Порядок по специфичности ('flux 2' до 'flux'). Неизвестное семейство →
+# None → aux-компоненты подбираются слепым сканом.
+# ---------------------------------------------------------------------------
+_ENGINE_FAMILY_MAP = (
+    ('chroma1-radiance', 'chroma-radiance'),
+    ('chroma radiance', 'chroma-radiance'),
+    ('chroma-radiance', 'chroma-radiance'),
+    ('ideogram', 'ideogram4'),
+    ('flux 2', 'flux2'), ('flux.2', 'flux2'), ('flux2', 'flux2'),
+    ('flux 3', 'flux3'), ('flux.3', 'flux3'), ('flux3', 'flux3'),
+    ('flux', 'flux1'),
+    ('qwen image 2.1', 'qwen-image-2.1'), ('qwen-image-2.1', 'qwen-image-2.1'),
+    ('qwen image', 'qwen-image'), ('qwen-image', 'qwen-image'),
+    ('z image', 'z-image'), ('z-image', 'z-image'),
+    ('stable diffusion 3.5', 'sd3'), ('stable diffusion 3', 'sd3'),
+    ('sd 3.5', 'sd3'), ('sd 3', 'sd3'), ('sd3', 'sd3'),
+    ('minimax', 'minimax-h3-image'),
+    ('p h3', 'p-h3-image'), ('p-h3', 'p-h3-image'),
+    ('krea', 'krea2'), ('moss', 'moss-image'), ('anima', 'anima'),
+    ('hidream', 'hidream-o1'), ('fibo', 'fibo2'), ('lens', 'lens'),
+    ('pid', 'pid'), ('longcat', 'longcat-image'), ('minit2i', 'minit2i'),
+    ('sensenova', 'sensenova-u15'), ('ovis', 'ovis-image'),
+    ('ernie', 'ernie-image'), ('boogu', 'boogu-image'),
+    ('mage flow', 'mage-flow'), ('mage-flow', 'mage-flow'),
+    ('sefi', 'sefi-image'), ('llada', 'llada-image'), ('ming', 'ming-image'),
+    ('pixart', 'pixart'), ('iris', 'iris-3b'), ('nucleus', 'nucleus-image'),
+    ('chroma', 'chroma'),
+)
+
+
+def _map_engine_family(family_str):
+    """Строка семейства движка → архитектура (или None → слепой скан)."""
+    if not family_str:
+        return None
+    low = family_str.lower()
+    for pattern, arch in _ENGINE_FAMILY_MAP:
+        if pattern in low:
+            return arch
+    return None
+
 
 # ---------------------------------------------------------------------------
 # Канонические источники aux-компонентов (docs/models движка). При первом
@@ -987,25 +1055,29 @@ def _download_component(component_key, progress_cb=None):
         return None
 
 
-def _resolve_model_files(async_task, base_path):
-    """Context options for the chosen checkpoint (+ aux encoders/VAE).
-
-    По архитектуре (async_task.sdcpp_architecture) подбираются СЕМЕЙНЫЕ
-    llm/vae/энкодеры (ARCH_COMPONENTS — точные паттерны, напр. Ideogram →
-    Qwen3-VL, Qwen-Image → Qwen2.5-VL); неизвестная архитектура → слепой скан
-    (_AUX_PATTERNS). Явный выбор VAE в дропдауне всегда сильнее хинта."""
-    opts = {}
+def _base_model_opts(async_task, base_path):
+    """Опции контекста ТОЛЬКО для файла базовой модели (создание контекста
+    ленивое — веса не грузятся). Архитектуру определит сам движок
+    (family-probe → sd_get_model_version_name), компоненты докладываются
+    после через sd_ctx_set_model_options."""
     if str(base_path).endswith('.gguf') or not model_family.has_embedded_text_encoders(base_path):
         # diffusion-only файл (GGUF по конвенции / comfy-экспорты)
-        opts['diffusion_model_path'] = base_path
-    else:
-        # одиночный файл с встроенными t5xxl/clip (BFL-формат)
-        opts['model_path'] = base_path
+        return {'diffusion_model_path': base_path}
+    # одиночный файл с встроенными t5xxl/clip (BFL-формат)
+    return {'model_path': base_path}
 
-    arch = getattr(async_task, 'sdcpp_architecture', None)
+
+def _resolve_component_files(async_task, arch):
+    """llm/t5xxl/clip/vae по архитектуре ОТ ДВИЖКА. Семейные паттерны
+    (ARCH_COMPONENTS — точные, напр. Ideogram → Qwen3-VL) в models/clip/;
+    отсутствующий компонент → автозагрузка (_ARCH_DOWNLOAD_MAP, механизм
+    load_file_from_url как controlnet/inpaint в нативной генерации);
+    неизвестная архитектура → слепой скан (_AUX_PATTERNS). Явный выбор VAE
+    в дропдауне всегда сильнее хинта. Возвращает opts для set_model_options."""
+    opts = {}
     components = ARCH_COMPONENTS.get(arch) if arch else None
 
-    # --- llm/энкодеры: семейные паттерны (по приоритету) → слепой скан как фолбэк ---
+    # --- llm/энкодеры: семейные паттерны (по приоритету) → автозагрузка → слепой скан ---
     if components:
         for key, patterns in components.items():
             if key == 'vae':
@@ -1014,14 +1086,11 @@ def _resolve_model_files(async_task, base_path):
             if picked:
                 opts[f'{key}_path'] = get_file_from_folder_list(picked, config.path_clip)
             else:
-                # Автозагрузка при первом обращении (как controlnet/inpaint
-                # в нативной генерации): скачать → повторно просто загрузится.
                 dl_key = _ARCH_DOWNLOAD_MAP.get(arch, {}).get(key)
                 if dl_key:
                     print(f'[SDCPP] {arch}: {key} not found locally — '
                           f'auto-downloading ({dl_key}).')
-                    progressbar_cb = getattr(async_task, '_sdcpp_progress_cb', None)
-                    path = _download_component(dl_key, progress_cb=progressbar_cb)
+                    path = _download_component(dl_key)
                     if path:
                         opts[f'{key}_path'] = path
         missing = [k for k in components
@@ -1032,7 +1101,7 @@ def _resolve_model_files(async_task, base_path):
                 f'— falling back to the generic scan.')
         # недостающие (или все, если семья не задала) — слепым сканом
         for key, patterns in _AUX_PATTERNS:
-            if f'{key}' in opts:
+            if key in opts:
                 continue
             picked = _pick_file(config.path_clip, patterns)
             if picked:
@@ -1062,6 +1131,73 @@ def _resolve_model_files(async_task, base_path):
                     opts['vae_path'] = path
                     async_task.model_fallback_notices.append(
                         f'SDCPP [{arch}]: VAE auto-downloaded: {os.path.basename(path)}.')
+    return opts
+
+
+# ---------------------------------------------------------------------------
+# Engine cache (module-level; worker is single-threaded for generation)
+# ---------------------------------------------------------------------------
+
+_sd = None
+_sd_key = None
+_sd_tag = None
+
+
+def _get_sd(async_task, base_path, progressbar, force_ctx_opts=None):
+    """Cached StableDiffusion instance for the current engine tag + base model.
+
+    Архитектура определяется САМИМ движком: контекст создаётся только с файлом
+    базовой модели → family-probe (sd_get_model_version_name) → по строке
+    семейства подбираются llm/vae/энкодеры (скан models/clip/ → автозагрузка)
+    → sd_ctx_set_model_options докладывает их в простаивающий контекст.
+
+    force_ctx_opts — тест-режим: базовые опции напрямую, минуя скан файлов."""
+    global _sd, _sd_key, _sd_tag
+
+    def _dl_progress(msg):
+        progressbar(async_task, 0, f'SDCPP: {msg}')
+
+    dll, tag = ensure_engine(progress_cb=_dl_progress)
+    load_library_cache.get(dll)  # warm-up: load the engine library once
+
+    if force_ctx_opts is not None:
+        ctx_opts = dict(force_ctx_opts)
+    else:
+        ctx_opts = _base_model_opts(async_task, base_path)
+
+    # VAE-выбор из дропдауна влияет на компоненты → учитываем в ключе кэша
+    key = repr(sorted(ctx_opts.items())) + f'|vae:{async_task.vae_name}'
+    if _sd is not None and (_sd_key != key or _sd_tag != tag):
+        _sd.close()
+        _sd = None
+    if _sd is None:
+        ver, commit = get_version(), get_commit()
+        async_task.model_fallback_notices.append(f'SDCPP engine ready: {ver} ({commit}).')
+        print(f'[SDCPP] Engine ready: {ver} ({commit})')
+        # Log what we pass to sd_ctx_create (component names, not full paths).
+        print('[SDCPP] ctx options: ' + ', '.join(
+            f'{k}={os.path.basename(str(v))}' for k, v in sorted(ctx_opts.items())))
+        # Explicit wrapper params first; unknown/new engine keys → extra_options.
+        params = inspect.signature(StableDiffusion.__init__).parameters
+        known = {k: v for k, v in ctx_opts.items() if k in params}
+        extra = {k: v for k, v in ctx_opts.items() if k not in params}
+        _sd = StableDiffusion(dll, extra_options=extra, **known)
+        _sd_key = key
+        _sd_tag = tag
+
+    # --- архитектура: от САМОГО движка (family-probe, как 'Detected model family') ---
+    family = _sd.engine_family()
+    arch = _map_engine_family(family)
+    async_task.sdcpp_architecture = arch or 'unknown'
+    print(f'[SDCPP] Architecture (engine): {family} -> {arch or "unknown"}')
+
+    # --- компоненты по архитектуре → в простаивающий контекст (idempotent) ---
+    component_opts = _resolve_component_files(async_task, arch)
+    if component_opts:
+        print('[SDCPP] component options: ' + ', '.join(
+            f'{k}={os.path.basename(str(v))}' for k, v in sorted(component_opts.items())))
+        _sd.set_model_options(**component_opts)
+    return _sd
 
     found = ', '.join(k for k in opts if k not in ('model_path', 'diffusion_model_path')) \
         or 'none'
@@ -1383,17 +1519,17 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
     # --- LoRA: [(full_path, multiplier)]. Теги <lora:...> вырезаем из промпта.
     loras_for_log = []
     lora_list = []
-    # for item in async_task.loras:
-    #     enabled, name, weight = item[0], item[1], item[2]
-    #     if enabled and name and name != 'None':
-    #         lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
-    #         loras_for_log.append((name, weight))
-    # if lora_list and str(base_path).endswith('.gguf'):
-    #     notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
-    #     lora_list = []
-    # if lora_list:
-    #     for t in tasks:
-    #         t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
+    for item in async_task.loras:
+        enabled, name, weight = item[0], item[1], item[2]
+        if enabled and name and name != 'None':
+            lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
+            loras_for_log.append((name, weight))
+    if lora_list and str(base_path).endswith('.gguf'):
+        notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
+        lora_list = []
+    if lora_list:
+        for t in tasks:
+            t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
 
     sampler = _map_sampler(async_task, notices)
     scheduler = _map_scheduler(async_task, notices)
@@ -1438,81 +1574,81 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
             height=int(height),                          # высота, px: Z-Image дефолт 720×1280 (вертикаль); Ideogram ≤ 4096×4096
             sample_steps=int(steps),                     # шаги: Turbo/Lightning 1-4, FLUX.2 klein/Qwen-Turbo 4-8, Ideogram 4.6 12, стандарт 20, Anima 30-50 (в движке капится до 20)
             seed=int(task['task_seed']),                 # seed (seed+i на изображение партии; <0 → случайный)
-            # batch_count=1,                               # 1 изображение на вызов — Fooocus сам итерирует партию
+            batch_count=1,                               # 1 изображение на вызов — Fooocus сам итерирует партию
 
-            # # --- сэмплер/шедулер (из UI; None → модельный дефолт) ---
-            # sample_method=sampler,                       # 'euler' (дефолт DiT: FLUX/SD3/Qwen/Ideogram/Z-Image), 'euler_a' (SD1.5), 'dpm++2m' (SDXL), 'lcm' (LCM), 'ddim_trailing' (Lightning), 'dpm++2m_sde', 'heun', 'er_sde', ...
-            # scheduler=scheduler,                         # 'karras' (SD/SDXL), 'beta' (SD3.5), 'logit_normal' (Ideogram 4.6), 'simple' (FLUX.1-schnell), 'flux' (FLUX.1-dev), 'flux2' (FLUX.2), 'llada_image' (LLaDA), 'llada'... полный список SCHEDULER_MAP выше
+            # --- сэмплер/шедулер (из UI; None → модельный дефолт) ---
+            sample_method=sampler,                       # 'euler' (дефолт DiT: FLUX/SD3/Qwen/Ideogram/Z-Image), 'euler_a' (SD1.5), 'dpm++2m' (SDXL), 'lcm' (LCM), 'ddim_trailing' (Lightning), 'dpm++2m_sde', 'heun', 'er_sde', ...
+            scheduler=scheduler,                         # 'karras' (SD/SDXL), 'beta' (SD3.5), 'logit_normal' (Ideogram 4.6), 'simple' (FLUX.1-schnell), 'flux' (FLUX.1-dev), 'flux2' (FLUX.2), 'llada_image' (LLaDA), 'llada'... полный список SCHEDULER_MAP выше
 
-            # # --- guidance ---
-            # cfg_scale=float(async_task.cfg_scale),       # текстовый CFG: SD1.5 7.5, SDXL 5, SD3.5 3.5-4.5, Qwen-Image 4, Anima/MOSS/SeFi 4, Ovis/LLaDA/Lens/Mage-Flow 5, PixArt/Krea2 4.5/3.5, FLUX/Ideogram 4.6/Turbo-модели = 1.0
-            # guidance=float(fast_guidance) if fast_guidance else None,  # distilled_guidance: FLUX.1-dev 3.5, Chroma 2.0-4.0; None → авто (у остальных моделей не используется)
-            # image_cfg=None,                              # image CFG (instruct-pix2pix); в Fooocus UI нет — авто
+            # --- guidance ---
+            cfg_scale=float(async_task.cfg_scale),       # текстовый CFG: SD1.5 7.5, SDXL 5, SD3.5 3.5-4.5, Qwen-Image 4, Anima/MOSS/SeFi 4, Ovis/LLaDA/Lens/Mage-Flow 5, PixArt/Krea2 4.5/3.5, FLUX/Ideogram 4.6/Turbo-модели = 1.0
+            guidance=float(fast_guidance) if fast_guidance else None,  # distilled_guidance: FLUX.1-dev 3.5, Chroma 2.0-4.0; None → авто (у остальных моделей не используется)
+            image_cfg=None,                              # image CFG (instruct-pix2pix); в Fooocus UI нет — авто
 
-            # # --- sampling-экстры (без UI-аналога → дефолт движка) ---
-            # eta=None,                                    # шум ancestral-сэмплеров 0-1 (euler_a, dpm++2s_a); авто по сэмплеру
-            # flow_shift=None,                             # сдвиг flow-моделей: SD3 3.0, Qwen-Image 3.0, Wan 5.0, FLUX 1.0; авто
-            # sigmas=None,                                 # кастомная сигма-сетка (Qwen-2.1-Turbo/SeFi/P-H3 имеют фиксированные пресеты движка; строго убывающая, конец 0.0)
-            # sample_args=None,                            # доп. аргументы сэмплера строкой ('strength_as_noise_level=true,force_first_sigma=true' и т.п.)
+            # --- sampling-экстры (без UI-аналога → дефолт движка) ---
+            eta=None,                                    # шум ancestral-сэмплеров 0-1 (euler_a, dpm++2s_a); авто по сэмплеру
+            flow_shift=None,                             # сдвиг flow-моделей: SD3 3.0, Qwen-Image 3.0, Wan 5.0, FLUX 1.0; авто
+            sigmas=None,                                 # кастомная сигма-сетка (Qwen-2.1-Turbo/SeFi/P-H3 имеют фиксированные пресеты движка; строго убывающая, конец 0.0)
+            sample_args=None,                            # доп. аргументы сэмплера строкой ('strength_as_noise_level=true,force_first_sigma=true' и т.п.)
 
-            # # --- conditioning ---
-            # clip_skip=int(async_task.clip_skip) if async_task.clip_skip and async_task.clip_skip > 1 else None,  # слои CLIP: SD1.5/SDXL 1-2; бессмыслен для FLUX/SD3 (T5) и Qwen/Ideogram (LLM)
-            # loras=lora_list or None,                     # [(путь, вес)]; GGUF-базы не поддерживают LoRA
-            # qwen_image_layers=None,                      # слои Qwen-Image-Layered (640×640, RGBA-VAE); в UI нет
+            # --- conditioning ---
+            clip_skip=int(async_task.clip_skip) if async_task.clip_skip and async_task.clip_skip > 1 else None,  # слои CLIP: SD1.5/SDXL 1-2; бессмыслен для FLUX/SD3 (T5) и Qwen/Ideogram (LLM)
+            loras=lora_list or None,                     # [(путь, вес)]; GGUF-базы не поддерживают LoRA
+            qwen_image_layers=None,                      # слои Qwen-Image-Layered (640×640, RGBA-VAE); в UI нет
 
-            # # --- img2img/inpaint/control/edit (фаза 2; сейчас запрещены notice'ами) ---
-            # init_image=None,                             # входное изображение (numpy HWC) — img2img; размер следует входу у Kontext/edit-моделей
-            # mask_image=None,                             # маска инпейнта (нужен init_image)
-            # ref_images=None,                             # референсы (FLUX.1-Kontext, FLUX.2/3, Qwen-Edit, Ideogram 4.6 edit, LongCat/Krea2/Mage-Flow edit)
-            # control_image=None,                          # ControlNet-условие (numpy HWC); control_net_path в контексте
-            # control_type=None,                           # 'openpose'/'depth'/'canny'/'scribble'/'normal'/'segment'/'tile'/'repaint'
-            # control_strength=None,                       # сила ControlNet 0-1
-            # strength=None,                               # сила denoise img2img 0-1 (дефолт 0.75); MiniT2I/SenseNova считаю от шум-уровня (sample_args)
+            # --- img2img/inpaint/control/edit (фаза 2; сейчас запрещены notice'ами) ---
+            init_image=None,                             # входное изображение (numpy HWC) — img2img; размер следует входу у Kontext/edit-моделей
+            mask_image=None,                             # маска инпейнта (нужен init_image)
+            ref_images=None,                             # референсы (FLUX.1-Kontext, FLUX.2/3, Qwen-Edit, Ideogram 4.6 edit, LongCat/Krea2/Mage-Flow edit)
+            control_image=None,                          # ControlNet-условие (numpy HWC); control_net_path в контексте
+            control_type=None,                           # 'openpose'/'depth'/'canny'/'scribble'/'normal'/'segment'/'tile'/'repaint'
+            control_strength=None,                       # сила ControlNet 0-1
+            strength=None,                               # сила denoise img2img 0-1 (дефолт 0.75); MiniT2I/SenseNova считаю от шум-уровня (sample_args)
 
-            # # --- circular/tileable ---
-            # circular_x=False,                            # бесшовность по X (тороидальный RoPE) — тайлы/паттерны
-            # circular_y=False,                            # бесшовность по Y
+            # --- circular/tileable ---
+            circular_x=False,                            # бесшовность по X (тороидальный RoPE) — тайлы/паттерны
+            circular_y=False,                            # бесшовность по Y
 
-            # # --- vae tiling: Decode VAE тайлами (большое разрешение / мало VRAM) ---
-            # vae_tiling=width * height >= 1536 * 1536,    # авто на больших разрешениях (MiniMax-H3 2048², PiD 2048², hires)
-            # vae_tiling_tile_size_w=None,                 # размер тайла px (0 = авто по модели)
-            # vae_tiling_tile_size_h=None,                 # размер тайла px
-            # vae_tiling_target_overlap=None,              # перекрытие тайлов, доля (0-1, дефолт 0.5)
-            # vae_tiling_rel_size_w=None,                  # относительный размер тайла (доля <1 / число тайлов ≥1)
-            # vae_tiling_rel_size_h=None,
-            # vae_tiling_temporal=None,                    # временные тайлы (видео-VAE Wan/Hunyuan)
-            # vae_tiling_extra_tiling_args=None,           # доп. аргументы тайлинга строкой
+            # --- vae tiling: Decode VAE тайлами (большое разрешение / мало VRAM) ---
+            vae_tiling=width * height >= 1536 * 1536,    # авто на больших разрешениях (MiniMax-H3 2048², PiD 2048², hires)
+            vae_tiling_tile_size_w=None,                 # размер тайла px (0 = авто по модели)
+            vae_tiling_tile_size_h=None,                 # размер тайла px
+            vae_tiling_target_overlap=None,              # перекрытие тайлов, доля (0-1, дефолт 0.5)
+            vae_tiling_rel_size_w=None,                  # относительный размер тайла (доля <1 / число тайлов ≥1)
+            vae_tiling_rel_size_h=None,
+            vae_tiling_temporal=None,                    # временные тайлы (видео-VAE Wan/Hunyuan)
+            vae_tiling_extra_tiling_args=None,           # доп. аргументы тайлинга строкой
 
-            # # --- inference cache: ускорение на многих шагах (без UI-аналога → выкл) ---
-            # cache_mode=None,                             # 'disabled' | 'easycache' (универсально, ~1.2-2×) | 'ucache' (только UNet: SD1.5/SDXL) | 'dbcache'/'cache_dit' (только DiT: FLUX/SD3/Qwen/Z-Image) | 'taylorseer' | 'spectrum'
-            # cache_reuse_threshold=None,                  # порог реюза блока 0-1 (easycache дефолт 0.2)
-            # cache_start_percent=None,                    # начало окна кэша (0.15)
-            # cache_end_percent=None,                      # конец окна кэша (0.95)
-            # cache_error_decay_rate=None,                 # затухание ошибки (1.0)
-            # cache_use_relative_threshold=None,           # относительный порог
-            # cache_reset_error_on_compute=None,           # сброс ошибки при вычислении
-            # cache_fn_compute_blocks=None,                # считать каждый N-й Fn-блок (8)
-            # cache_bn_compute_blocks=None,                # считать каждый N-й Bn-блок (0)
-            # cache_residual_diff_threshold=None,          # порог residual для dbcache (0.08)
-            # cache_max_warmup_steps=None,                 # всегда вычислять первые N шагов (8)
-            # cache_max_cached_steps=None,                 # лимит кэшированных шагов (-1 ∞)
-            # cache_max_continuous_cached_steps=None,      # лимит подряд кэшированных (-1 ∞)
-            # cache_taylorseer_n_derivatives=None,         # TaylorSeer: число производных (1)
-            # cache_taylorseer_skip_interval=None,         # TaylorSeer: интервал пропуска (1)
-            # cache_scm_mask=None,                         # cache_dit: маска шагов '1,1,0,0,...'
-            # cache_scm_policy_dynamic=None,               # SCM-политика dynamic/static
+            # --- inference cache: ускорение на многих шагах (без UI-аналога → выкл) ---
+            cache_mode=None,                             # 'disabled' | 'easycache' (универсально, ~1.2-2×) | 'ucache' (только UNet: SD1.5/SDXL) | 'dbcache'/'cache_dit' (только DiT: FLUX/SD3/Qwen/Z-Image) | 'taylorseer' | 'spectrum'
+            cache_reuse_threshold=None,                  # порог реюза блока 0-1 (easycache дефолт 0.2)
+            cache_start_percent=None,                    # начало окна кэша (0.15)
+            cache_end_percent=None,                      # конец окна кэша (0.95)
+            cache_error_decay_rate=None,                 # затухание ошибки (1.0)
+            cache_use_relative_threshold=None,           # относительный порог
+            cache_reset_error_on_compute=None,           # сброс ошибки при вычислении
+            cache_fn_compute_blocks=None,                # считать каждый N-й Fn-блок (8)
+            cache_bn_compute_blocks=None,                # считать каждый N-й Bn-блок (0)
+            cache_residual_diff_threshold=None,          # порог residual для dbcache (0.08)
+            cache_max_warmup_steps=None,                 # всегда вычислять первые N шагов (8)
+            cache_max_cached_steps=None,                 # лимит кэшированных шагов (-1 ∞)
+            cache_max_continuous_cached_steps=None,      # лимит подряд кэшированных (-1 ∞)
+            cache_taylorseer_n_derivatives=None,         # TaylorSeer: число производных (1)
+            cache_taylorseer_skip_interval=None,         # TaylorSeer: интервал пропуска (1)
+            cache_scm_mask=None,                         # cache_dit: маска шагов '1,1,0,0,...'
+            cache_scm_policy_dynamic=None,               # SCM-политика dynamic/static
 
-            # # --- hires fix: двойной проход (upscale + refine); в UI нет → выкл ---
-            # hires=False,                                 # вкл/выкл второй проход
-            # hires_upscaler=None,                         # 'latent'|'latent_nearest'|'latent_bicubic'|'lanczos'|'nearest'|'model'|... (дефолт latent ×2)
-            # hires_model_path=None,                       # апскейлер-модель (для 'model')
-            # hires_scale=2.0,                             # множитель (если target 0)
-            # hires_target_width=0,                        # целевая ширина (0 = hires_scale)
-            # hires_target_height=0,                       # целевая высота (0 = hires_scale)
-            # hires_steps=0,                               # шаги refine (0 = как базовые)
-            # hires_denoising_strength=0.7,                # denoise refine 0.0001-1
-            # hires_upscale_tile_size=128,                 # тайл model-апскейлера
-            # hires_sigmas=None,                           # своя сигма-сетка refine
+            # --- hires fix: двойной проход (upscale + refine); в UI нет → выкл ---
+            hires=False,                                 # вкл/выкл второй проход
+            hires_upscaler=None,                         # 'latent'|'latent_nearest'|'latent_bicubic'|'lanczos'|'nearest'|'model'|... (дефолт latent ×2)
+            hires_model_path=None,                       # апскейлер-модель (для 'model')
+            hires_scale=2.0,                             # множитель (если target 0)
+            hires_target_width=0,                        # целевая ширина (0 = hires_scale)
+            hires_target_height=0,                       # целевая высота (0 = hires_scale)
+            hires_steps=0,                               # шаги refine (0 = как базовые)
+            hires_denoising_strength=0.7,                # denoise refine 0.0001-1
+            hires_upscale_tile_size=128,                 # тайл model-апскейлера
+            hires_sigmas=None,                           # своя сигма-сетка refine
 
             # --- служебное (не параметры движка) ---
             progress_callback=_progress,                 # прогресс+превью → yields Fooocus
