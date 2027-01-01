@@ -20,7 +20,7 @@ from . import md_config
 ##ROOT_PATH = paths_internal.data_path
 ###ROOT_PATH = '/content/helper'
 
-EXTS = (".bin", ".pt", ".pth", ".safetensors", ".ckpt", ".gguf")
+EXTS = (".bin", ".pt", ".pth", ".safetensors", ".ckpt", "gguf")
 CIVITAI_EXT = ".info"
 SDWEBUI_EXT = ".json"
 
@@ -47,15 +47,7 @@ folders = {
 vae_folder = md_config.path_vae
 SD15_BASE_MODELS = {"sd 1.4", "sd 1.5"}
 SD15_MODEL_TYPES = {"ckp", "lora", "lycoris", "vae", "ti"}
-IDEOGRAM_MODEL_TYPES = {"ckp", "lora"}
-def is_ideogram_base_model(base_model):
-    """Return whether a Civitai base model belongs to the Ideogram family."""
-    if not isinstance(base_model, str):
-        return False
 
-    normalized = " ".join(base_model.strip().lower().split())
-
-    return bool(re.match(r"^ideogram(?:$|[\s_-])", normalized))
 def is_sd15_base_model(base_model):
     """Return whether a Civitai base model belongs to the SD1.x family."""
     if not isinstance(base_model, str):
@@ -68,9 +60,6 @@ def is_sd15_base_model(base_model):
 
 def get_default_download_subfolder(model_type, base_model):
     """Select the default download subfolder for a model version."""
-    if model_type in IDEOGRAM_MODEL_TYPES and is_ideogram_base_model(base_model):
-        return "/ideogram"
-
     if model_type in SD15_MODEL_TYPES and is_sd15_base_model(base_model):
         return "/sd15"
 

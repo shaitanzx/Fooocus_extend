@@ -760,9 +760,7 @@ def worker():
         # ЕДИНСТВЕННАЯ проверка маршрута: нативный движок (ldm_patched) умеет
         # SD15/SDXL/SD2/SDXL-refiner; всё остальное (Flux, SD3, Qwen, unknown,
         # GGUF) уходит в stable-diffusion.cpp (modules/sdcpp_pipeline.py),
-        # которому передаются все параметры из async_task. Архитектуру модели
-        # определяет САМ sdcpp-движок (family-probe → sd_get_model_version_name) —
-        # по ней пайплайн подключает нужные llm/vae/энкодеры.
+        # которому передаются все параметры из async_task.
         async_task.use_sdcpp = fam not in (mf.SD15, mf.SDXL, mf.SD2, mf.SDXL_REFINER)
         if async_task.use_sdcpp:
             async_task.refiner_model_name = 'None'   # движок не поддерживает base+refiner
@@ -2669,4 +2667,3 @@ def worker():
 
 
 threading.Thread(target=worker, daemon=True).start()
-
