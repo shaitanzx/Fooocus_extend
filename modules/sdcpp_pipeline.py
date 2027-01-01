@@ -1199,59 +1199,6 @@ def _get_sd(async_task, base_path, progressbar, force_ctx_opts=None):
         _sd.set_model_options(**component_opts)
     return _sd
 
-    found = ', '.join(k for k in opts if k not in ('model_path', 'diffusion_model_path')) \
-        or 'none'
-    async_task.model_fallback_notices.append(
-        f'SDCPP components (arch={arch or "unknown"}): {found}. If the engine reports '
-        f'a missing file, place the components into models/clip/ and models/vae/.')
-    return opts
-
-
-# ---------------------------------------------------------------------------
-# Engine cache (module-level; worker is single-threaded for generation)
-# ---------------------------------------------------------------------------
-
-_sd = None
-_sd_key = None
-_sd_tag = None
-
-
-def _get_sd(async_task, base_path, progressbar, force_ctx_opts=None):
-    """Cached StableDiffusion instance for the current engine tag + model files.
-
-    force_ctx_opts — тест-режим: передать контекст напрямую, минуя скан файлов."""
-    global _sd, _sd_key, _sd_tag
-
-    def _dl_progress(msg):
-        progressbar(async_task, 0, f'SDCPP: {msg}')
-
-    dll, tag = ensure_engine(progress_cb=_dl_progress)
-    load_library_cache.get(dll)  # warm-up: load the engine library once
-
-    if force_ctx_opts is not None:
-        ctx_opts = dict(force_ctx_opts)
-    else:
-        ctx_opts = _resolve_model_files(async_task, base_path)
-
-    key = repr(sorted(ctx_opts.items()))
-    if _sd is not None and (_sd_key != key or _sd_tag != tag):
-        _sd.close()
-        _sd = None
-    if _sd is None:
-        ver, commit = get_version(), get_commit()
-        async_task.model_fallback_notices.append(f'SDCPP engine ready: {ver} ({commit}).')
-        print(f'[SDCPP] Engine ready: {ver} ({commit})')
-        # Log what we pass to sd_ctx_create (component names, not full paths).
-        print('[SDCPP] ctx options: ' + ', '.join(
-            f'{k}={os.path.basename(str(v))}' for k, v in sorted(ctx_opts.items())))
-        # Explicit wrapper params first; unknown/new engine keys → extra_options.
-        params = inspect.signature(StableDiffusion.__init__).parameters
-        known = {k: v for k, v in ctx_opts.items() if k in params}
-        extra = {k: v for k, v in ctx_opts.items() if k not in params}
-        _sd = StableDiffusion(dll, extra_options=extra, **known)
-        _sd_key = key
-        _sd_tag = tag
-    return _sd
 
 
 # ---------------------------------------------------------------------------
@@ -1475,9 +1422,9 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
     notices = getattr(async_task, 'model_fallback_notices', [])
     base_path = get_file_from_folder_list(async_task.base_model_name, config.paths_checkpoints)
     model_size = _validate_model_file(base_path)
-    arch = getattr(async_task, 'sdcpp_architecture', None)
-    print(f'[SDCPP] Model: {base_path} ({model_size // (1024 * 1024)} MB) '
-          f'[architecture: {arch or "unknown"}]')
+    # Архитектура печатается в _get_sd от САМОГО движка (family-probe):
+    # '[SDCPP] Architecture (engine): <семейство> -> <архитектура>'.
+    print(f'[SDCPP] Model: {base_path} ({model_size // (1024 * 1024)} MB)')
 
     # --- unsupported features: explicit notices, plain generation only ---
     unsupported = [
