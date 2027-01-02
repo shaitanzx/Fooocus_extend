@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 """Fooocus glue + StableDiffusion wrapper for stable-diffusion.cpp.
 
 Stylistic copy of william-murray1204/stable-diffusion-cpp-python (class
@@ -6,29 +7,19 @@ migrated opaque C API of leejet/stable-diffusion.cpp. The ctypes layer lives
 in modules/sdcpp_bridge.py — it is policy-free and forwards exactly the dict
 it receives; engine install/update in modules/sdcpp_manager.py.
 
-TEST_PHASE contract (28.12): the wrapper ACCEPTS all parameters (binding-style
-keyword arguments — this file receives a lot from async_task), but forwards
-ONLY the minimal set to the engine (MINIMAL_CTX_KEYS / MINIMAL_IMG_KEYS).
-Everything else is accepted and ignored with a one-line log note. To enable
-more engine features later, extend the two minimal-key tuples — call sites
-do not change.
-
-Scope: PLAIN GENERATION ONLY (txt2img) — no extensions; unsupported features
-produce explicit notices via async_task.model_fallback_notices. Pixel
-post-processing mirrors the native flow: NSFW blackout + save_and_log +
-yield_result.
+Scope: PLAIN GENERATION ONLY (txt2img). Engine defaults are used everywhere:
+unspecified parameters are NOT sent to the engine (None = engine/model
+recipe default). Pixel post-processing mirrors the native flow:
+NSFW blackout + save_and_log + yield_result.
 """
 
 import os
-import re
-import inspect
 import random
 
-import numpy as np
-
+from modules.model_loader import load_file_from_url
 from modules import config, model_family
 from modules.constants import MAX_SEED
-from modules.sdcpp_manager import ensure_engine
+from modules.sdcpp_manager import get_dll_path, get_tag
 from modules.sdcpp_bridge import load_library_cache, get_version, get_commit, SdCppContext
 
 from modules.util import (apply_wildcards, get_file_from_folder_list,
@@ -40,28 +31,6 @@ try:
     from extentions.module_translate import translate
 except Exception:
     translate = None
-
-
-# ===========================================================================
-# ТЕСТОВАЯ КОНФИГУРАЦИЯ (28.12): все параметры захардкожены — зеркало рабочей
-# CLI-команды пользователя (ideogram + vae + llm, cfg 1.0, steps 8, 768x1024).
-# TEST_MODE = False → вернуть обычный путь (параметры из async_task/UI).
-# Ожидаемые файлы: models/checkpoints/<_TEST_MODEL>, models/embeddings/<_TEST_LLM>,
-# models/vae/<_TEST_VAE>. Отсутствие файла → понятная RuntimeError.
-# ===========================================================================
-TEST_MODE = True
-
-_TEST_MODEL = 'Ideogram-4.6-dev-Q6_K.gguf'
-_TEST_VAE = 'diffusion_pytorch_model.safetensors'
-_TEST_LLM = 'qwen3-vl-8b-instruct-q4_k_m.gguf'
-_TEST_PROMPT = '''In a photorealistic, lifelike rendering with natural lighting and true-to-life textures, the image captures a strikingly modernized interpretation of Alice from Wonderland. The central subject is a woman with short, platinum blonde hair styled in a blunt bob, her face framed by soft, slightly tousled strands that catch the light. Her makeup is subtle yet deliberate: defined, dark eyeliner accentuates her intense gaze, and her lips are painted a muted red, contrasting with her pale complexion. Her expression is direct and unflinching — she stares straight into the camera with wide, piercing eyes that convey a mix of defiance, boredom, and quiet menace. She holds a lit cigarette between her fingers, the smoke curling upwards in delicate, wispy tendrils against the dark backdrop. Her attire is a deliberate fusion of Victorian innocence and contemporary rebellion: a blue and white dress reminiscent of Alice’s iconic outfit from Lewis Carroll’s novel, complete with puffy sleeves, ruffled trim, and a frilly hem. The fabric appears to be a heavy cotton or linen blend, detailed with fine lace edging along the cuffs and collar. However, this classic aesthetic is subverted by her heavily tattooed arms — intricate floral designs in black ink cover her forearms and wrists, culminating in vivid, realistic depictions of roses rendered in vibrant reds and deep greens on her right forearm. Her footwear is a stark contrast to the dress: a pair of worn, high-top Converse sneakers with white laces, grounding the otherwise theatrical ensemble in a distinctly modern, rebellious context. The setting is an intimate, slightly cluttered interior that evokes a vintage tea room or study — painted green wood paneling forms the background, beneath which rests a small wooden table laden with teacups and saucers, a white porcelain teapot, and a stack of newspapers. Behind her, a large chalkboard is propped against the wall, its surface inscribed with the word “Сумасшедшая” in elegant cursive script, flanked by delicate floral motifs drawn with chalk. The lighting is soft yet directional, illuminating her face, hands, and clothing while casting gentle shadows that add depth to the scene — particularly around the edges of the cigarette smoke and the intricate details of her tattoos. The color palette is richly saturated yet balanced: deep blues and stark whites dominate her attire, contrasted by the warm browns of the wooden furniture and the muted greens of the walls. The reds in her tattoos serve as a focal point, drawing the eye without overwhelming the composition. Compositionally, she occupies the center of the frame, seated on an old, slightly crooked chair that adds to the scene’s lived-in, nostalgic atmosphere. The camera angle is level and direct — a head-on perspective that forces the viewer into her gaze, creating an intimate, almost confrontational connection. The overall mood is one of quiet rebellion and surreal elegance. It blends the innocence of a classic literary character with the grit of modern street culture, suggesting a world where fantasy and reality are not separate but intertwined in a complex, sometimes unsettling way. The image feels like a staged portrait — carefully composed to evoke both nostalgia and dissonance, inviting the viewer to question what is real and what has been imagined, all while being drawn into the subject’s unwavering gaze.'''
-_TEST_NEGATIVE = ''
-_TEST_STEPS = 8
-_TEST_CFG = 1.0
-_TEST_WIDTH = 768
-_TEST_HEIGHT = 1024
-_TEST_SEED = 42          # дефолт seed нового CLI
-_TEST_IMAGE_NUMBER = 1
 
 
 # ===========================================
@@ -482,6 +451,12 @@ class StableDiffusion:
         if opts:
             self._ctx.set_model_options(opts)
 
+    @property
+    def model_name(self):
+        """Model family name reported by the ENGINE
+        (sd_get_model_version_name — e.g. 'Flux', 'Ideogram 4.6')."""
+        return self._ctx.model_name()
+
     def close(self):
         self._ctx.free()
 
@@ -492,159 +467,152 @@ class StableDiffusion:
         self.close()
 
 
+
 # ===========================================
-# Fooocus glue: aux files, prompt assembly, plain txt2img path
+# Fooocus glue: files, family probe, plain txt2img path
 # ===========================================
 
-# --- Fooocus sampler/scheduler → EXACT engine strings (docs/guides/sampling.md;
-# case-sensitive, e.g. 'dpm++2m_sde' with ++; unmapped Fooocus names → model default) ---
-SAMPLER_MAP = {
-    'euler': 'euler',
-    'euler_ancestral': 'euler_a',
-    'euler_ancestral_eta': 'euler_a',
-    'heun': 'heun',
-    'dpm_2': 'dpm2',
-    'dpmpp_2s_ancestral': 'dpm++2s_a',
-    'dpmpp_2s_ancestral_eta': 'dpm++2s_a',
-    'dpmpp_2m': 'dpm++2m',
-    'dpmpp_2m_sde': 'dpm++2m_sde',
-    'dpmpp_2m_sde_gpu': 'dpm++2m_sde',
-    'ipndm': 'ipndm',
-    'ipndm_v': 'ipndm_v',
-    'lcm': 'lcm',
-    'tcd': 'tcd',
-    'ddim': 'ddim_trailing',
-    'res_multistep': 'res_multistep',
-    'res_2s': 'res_2s',
-    'er_sde': 'er_sde',
-    'lms': 'lms',
-}
-SCHEDULER_MAP = {
-    'normal': 'discrete',
-    'discrete': 'discrete',
-    'karras': 'karras',
-    'exponential': 'exponential',
-    'sgm_uniform': 'sgm_uniform',
-    'simple': 'simple',
-    'align_your_steps': 'ays',
-    'lcm': 'lcm',
-    'beta57': 'beta',
-}
-
-# Preview: proj — instant, works for all families (latent resolution, upscaled
-# by the browser). tae/vae need extra files/decoding cost (phase 2).
+# Preview: proj — instant, works for all families.
 _PREVIEW_MODE = 'proj'
 _PREVIEW_INTERVAL = 1
 
 
-# ---------------------------------------------------------------------------
-# Aux files: движку передаётся всё найденное — он сам решает, что нужно.
-# Сканирование models/embeddings/ по паттернам имени (t5xxl*, clip_l*,
-# clip_g*, qwen2.5*) и дропдаун VAE. Чего не хватает — движок сообщит.
-# ---------------------------------------------------------------------------
-
-# (ctx_key, [name patterns])
-_AUX_PATTERNS = [
-    ('t5xxl_path', ('t5xxl',)),
-    ('clip_l_path', ('clip_l',)),
-    ('clip_g_path', ('clip_g',)),
-    ('llm_path', ('qwen2.5', 'qwen_vl', 'qwen')),
-]
-
-
-def _pick_file(folder_paths, patterns):
-    """Первый файл (по алфавиту) с паттерном в имени, или None."""
-    try:
-        for folder in folder_paths if isinstance(folder_paths, list) else [folder_paths]:
-            for name in sorted(os.listdir(folder)):
-                low = name.lower()
-                if any(p in low for p in patterns) and not name.startswith('.'):
-                    return name
-    except OSError:
-        pass
-    return None
-
-
 def _validate_model_file(path):
-    """Fail fast на файлах-заглушках: LFS-pointer, HTML, пустые/усечённые.
-
-    Типичная ошибка скачивания: wget по странице вместо прямой ссылки — в файле
-    оказывается 'version https://git-lfs...' или '<!DOCTYPE html>'. Валидный GGUF
-    начинается с магии b'GGUF', валидный safetensors — с '{' (JSON-заголовок)."""
-    try:
-        size = os.path.getsize(path)
-    except OSError as e:
-        raise ValueError(f'SDCPP: model file not found: {path} ({e})')
+    """Fail fast on stub files: LFS-pointer, HTML, empty/truncated downloads."""
+    size = os.path.getsize(path)
     with open(path, 'rb') as f:
         head = f.read(64)
     if size < 1024 * 1024:
         raise ValueError(
             f'SDCPP: model file looks invalid: {path} ({size} bytes, '
             f'starts with {head[:32]!r}). Похоже на LFS-pointer/HTML/усечённую '
-            f'закачку — скачайте модель по ПРЯМОЙ ссылке (.../resolve/main/...) '
-            f'и сверьте размер с карточкой модели.')
+            f'закачку — скачайте модель по ПРЯМОЙ ссылке (.../resolve/main/...).')
     if str(path).endswith('.gguf') and head[:4] != b'GGUF':
-        raise ValueError(f'SDCPP: {path} is not a valid GGUF file (magic={head[:4]!r}, '
-                         f'size={size}). Похоже на LFS-pointer/HTML.')
-    if not str(path).endswith('.gguf') and head[:1] != b'{':
-        raise ValueError(f'SDCPP: {path} is not a valid safetensors file '
-                         f'(должен начинаться с JSON-заголовка, got {head[:8]!r})')
+        raise ValueError(f'SDCPP: {path} is not a valid GGUF file (magic={head[:4]!r})')
     return size
 
 
 def _resolve_model_files(async_task, base_path):
-    """Context options for the chosen checkpoint (+ aux encoders/VAE)."""
+    """Context options: model file only. VAE/encoders are resolved later,
+    based on the ENGINE-detected model family (detect_engine_family)."""
     opts = {}
     if str(base_path).endswith('.gguf') or not model_family.has_embedded_text_encoders(base_path):
-        # diffusion-only файл (GGUF по конвенции / comfy-экспорты)
         opts['diffusion_model_path'] = base_path
     else:
-        # одиночный файл с встроенными t5xxl/clip (BFL-формат)
         opts['model_path'] = base_path
-
-    for key, patterns in _AUX_PATTERNS:
-        picked = _pick_file(config.path_embeddings, patterns)
-        if picked:
-            opts[key] = get_file_from_folder_list(picked, config.path_embeddings)
-
-    if async_task.vae_name and async_task.vae_name != 'Default (model)':
-        opts['vae_path'] = get_file_from_folder_list(async_task.vae_name, config.path_vae)
-
-    found = ', '.join(k for k in opts if k not in ('model_path', 'diffusion_model_path')) \
-        or 'none'
-    async_task.model_fallback_notices.append(
-        f'SDCPP components: {found}. If the engine reports a missing file, place '
-        f't5xxl*/clip_l*/clip_g*/qwen2.5* into models/embeddings/ '
-        f'(VAE — models/vae/ или дропдаун VAE).')
     return opts
 
 
-# ---------------------------------------------------------------------------
-# Engine cache (module-level; worker is single-threaded for generation)
-# ---------------------------------------------------------------------------
+# --- Engine family detection (the ENGINE is the source of truth) ---
+
+_family_cache = {}  # (base_path, engine_tag) -> family string
+
+
+def detect_engine_family(async_task, base_path, progressbar):
+    """Ask the ENGINE for the model family (sd_get_model_version_name).
+
+    One-shot probe context (model file only, lazy creation), read the
+    version name, free the probe. Cached per (file, engine tag).
+    """
+    try:
+        dll = get_dll_path()
+        tag = get_tag()
+        key = (base_path, tag)
+        if key not in _family_cache:
+            print(f'[SDCPP] Probing model family: {os.path.basename(base_path)}')
+            # Same model-key rule as _resolve_model_files.
+            if str(base_path).endswith('.gguf') or not model_family.has_embedded_text_encoders(base_path):
+                probe = StableDiffusion(dll, diffusion_model_path=base_path)
+            else:
+                probe = StableDiffusion(dll, model_path=base_path)
+            try:
+                _family_cache[key] = probe.model_name
+            finally:
+                probe.close()
+    except Exception as e:
+        print(f'[SDCPP] Family probe failed: {e}')
+        async_task.sdcpp_family = None
+        return None
+    family = _family_cache[key]
+    async_task.sdcpp_family = family
+    print(f'[SDCPP] Engine family: {family!r}')
+    return family
+
+
+# --- Engine cache (module-level; worker is single-threaded for generation) ---
 
 _sd = None
 _sd_key = None
 _sd_tag = None
+def vae_flux():
+    load_file_from_url(
+        url="https://huggingface.co/Comfy-Org/Lumina-Image-2/resolve/main/split_files/vae/ae.safetensors",
+        model_dir=config.path_vae,
+        file_name='ae.safetensors'
+    )
+    return os.path.join(config.path_vae, 'ae.safetensors')
+def clip_l_flux():
+    load_file_from_url(
+        url="https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors",
+        model_dir=config.path_clip,
+        file_name='clip_l.safetensors'
+    )
+    return os.path.join(config.path_clip, 'clip_l.safetensors')
+def t5_flux():
+    load_file_from_url(
+        url="https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp16.safetensors",
+        model_dir=config.path_clip,
+        file_name='t5xxl_fp16.safetensors'
+    )
+    return os.path.join(config.path_clip, 't5xxl_fp16.safetensors')
+def _resolve_component_files(async_task, family, progressbar):
+    """Aux components for the ENGINE-detected family — explicit and simple:
+
+    if family == 'X': vae = path, clip = path, llm = path, ...
+
+    Files are resolved by exact name in the flat model folders
+    (models/vae/, models/clip/, models/clip_vision/).
+    Unknown family -> empty dict (generation continues on engine defaults).
+    """
+    opts = {}
+
+    if family == 'Flux':
+        opts['vae_path'] = vae_flux()
+        opts['clip_l_path'] = clip_l_flux()
+        opts['t5xxl_path'] = t5_flux()
+
+    # elif family == 'Ideogram 4.6':
+    #     opts['llm_path'] = _find_by_name(config.path_clip, 'qwen3-vl-8b-instruct-q4_k_m.gguf')
+    #     opts['vae_path'] = _find_by_name(config.path_vae, 'ideogram_vae.safetensors')
+
+    # фильтруем ненайденные (None) — движок сообщит сам, если компонент ему нужен
+    opts = {k: v for k, v in opts.items() if v}
+    if opts:
+        print('[SDCPP] family components: ' + ', '.join(
+            f'{k}={os.path.basename(str(v))}' for k, v in sorted(opts.items())))
+    return opts
 
 
-def _get_sd(async_task, base_path, progressbar, force_ctx_opts=None):
-    """Cached StableDiffusion instance for the current engine tag + model files.
+def _find_by_name(folder, filename):
+    """Full path to `filename` in `folder`, or None if not present."""
+    path = os.path.join(folder, filename)
+    return path if os.path.isfile(path) else None
 
-    force_ctx_opts — тест-режим: передать контекст напрямую, минуя скан файлов."""
+
+def _get_sd(async_task, base_path, progressbar):
+    """Cached StableDiffusion instance for the current engine tag + model files."""
     global _sd, _sd_key, _sd_tag
 
-    def _dl_progress(msg):
-        progressbar(async_task, 0, f'SDCPP: {msg}')
-
-    dll, tag = ensure_engine(progress_cb=_dl_progress)
+    dll = get_dll_path()
+    tag = get_tag()
     load_library_cache.get(dll)  # warm-up: load the engine library once
 
-    if force_ctx_opts is not None:
-        ctx_opts = dict(force_ctx_opts)
-    else:
-        ctx_opts = _resolve_model_files(async_task, base_path)
-    # Класс StableDiffusion фильтрует до минимального набора (MINIMAL_CTX_KEYS).
+    # --- family probe FIRST (cheap: header parse only, no weights) ---
+    family = detect_engine_family(async_task, base_path, progressbar)
+
+    # --- context: model + family-resolved components AT CREATION ---
+    ctx_opts = _resolve_model_files(async_task, base_path)
+    ctx_opts.update(_resolve_component_files(async_task, family, progressbar))
 
     key = repr(sorted(ctx_opts.items()))
     if _sd is not None and (_sd_key != key or _sd_tag != tag):
@@ -652,24 +620,16 @@ def _get_sd(async_task, base_path, progressbar, force_ctx_opts=None):
         _sd = None
     if _sd is None:
         ver, commit = get_version(), get_commit()
-        async_task.model_fallback_notices.append(f'SDCPP engine ready: {ver} ({commit}).')
         print(f'[SDCPP] Engine ready: {ver} ({commit})')
-        # Log what we pass to sd_ctx_create (component names, not full paths).
         print('[SDCPP] ctx options: ' + ', '.join(
             f'{k}={os.path.basename(str(v))}' for k, v in sorted(ctx_opts.items())))
-        # Explicit wrapper params first; unknown/new engine keys → extra_options.
-        params = inspect.signature(StableDiffusion.__init__).parameters
-        known = {k: v for k, v in ctx_opts.items() if k in params}
-        extra = {k: v for k, v in ctx_opts.items() if k not in params}
-        _sd = StableDiffusion(dll, extra_options=extra, **known)
+        _sd = StableDiffusion(dll, **ctx_opts)
         _sd_key = key
         _sd_tag = tag
     return _sd
 
 
-# ---------------------------------------------------------------------------
-# Prompt assembly (engine-independent string pipeline, mirrors process_prompt)
-# ---------------------------------------------------------------------------
+# --- Prompt assembly (engine-independent string pipeline) ---
 
 def _translate_prompts(async_task, prompt, negative_prompt):
     try:
@@ -681,9 +641,8 @@ def _translate_prompts(async_task, prompt, negative_prompt):
                 prompt, negative_prompt = translate(prompt, prompt_neg=negative_prompt,
                                                     srcTrans=async_task.srcTrans,
                                                     toTrans=async_task.toTrans)
-            async_task.negative_prompt = negative_prompt
     except Exception as e:
-        print(f'[SDCPP] translation skipped: {e}')
+        print(f'Prompt translation failed: {e}')
     return prompt, negative_prompt
 
 
@@ -694,8 +653,6 @@ def _prepare_tasks(async_task, prompt, negative_prompt, use_style):
     negative_prompts = remove_empty_str([str(p) for p in negative_prompt.splitlines()], default='')
     prompt = prompts[0] if prompts else ''
     negative_prompt = negative_prompts[0] if negative_prompts else ''
-    extra_positive_prompts = prompts[1:] if len(prompts) > 1 else []
-    extra_negative_prompts = negative_prompts[1:] if len(negative_prompts) > 1 else []
 
     tasks = []
     for i in range(async_task.image_number):
@@ -749,134 +706,6 @@ def _prepare_tasks(async_task, prompt, negative_prompt, use_style):
     return tasks
 
 
-def _map_sampler(async_task, notices):
-    name = async_task.sampler_name
-    if name in (None, 'default'):
-        return None
-    mapped = SAMPLER_MAP.get(name)
-    if mapped is None:
-        notices.append(f'SDCPP: sampler "{name}" is not supported — using the model default.')
-    return mapped
-
-
-def _map_scheduler(async_task, notices):
-    name = async_task.scheduler_name
-    if name in (None, 'default'):
-        return None
-    mapped = SCHEDULER_MAP.get(name)
-    if mapped is None:
-        notices.append(f'SDCPP: scheduler "{name}" is not supported — using the model default.')
-    return mapped
-
-
-# ---------------------------------------------------------------------------
-# TEST MODE
-# ---------------------------------------------------------------------------
-
-def _find_exact(folder_paths, filename):
-    """Точное имя файла в списке папок (тест-режим), или None."""
-    for folder in folder_paths if isinstance(folder_paths, list) else [folder_paths]:
-        p = os.path.join(folder, filename)
-        if os.path.isfile(p):
-            return p
-    return None
-
-
-def _process_with_sdcpp_test(async_task, steps, switch, width, height, current_progress,
-                             progressbar, save_and_log, yield_result):
-    """ТЕСТ движка (TEST_MODE=True): захардкоженные параметры — зеркало рабочей
-    CLI-команды пользователя. UI-настройки (модель, VAE, промпт, cfg, steps,
-    размеры, seed, стили, wildcards, перевод) игнорируются. Выключить —
-    TEST_MODE = False в начале sdcpp_pipeline.py."""
-    notices = getattr(async_task, 'model_fallback_notices', [])
-    notices.append('SDCPP TEST MODE: hardcoded parameters are in effect (sdcpp_pipeline.py).')
-
-    base_path = _find_exact(config.paths_checkpoints, _TEST_MODEL)
-    if base_path is None:
-        raise RuntimeError(f'SDCPP TEST: model not found: models/checkpoints/{_TEST_MODEL} '
-                           f'(проверьте curl-закачку на Colab)')
-    print(f'[SDCPP TEST] Model: {base_path}')
-    _validate_model_file(base_path)
-
-    llm_path = _find_exact(config.path_embeddings, _TEST_LLM)
-    vae_path = _find_exact(config.path_vae, _TEST_VAE)
-    if llm_path is None:
-        raise RuntimeError(f'SDCPP TEST: llm not found: models/embeddings/{_TEST_LLM}')
-    if vae_path is None:
-        raise RuntimeError(f'SDCPP TEST: vae not found: models/vae/{_TEST_VAE}')
-
-    progressbar(async_task, current_progress, 'Checking stable-diffusion.cpp engine ...')
-    sd = _get_sd(async_task, base_path, progressbar, force_ctx_opts={
-        'diffusion_model_path': base_path,
-        'llm_path': llm_path,
-        'vae_path': vae_path,
-    })
-
-    task = dict(
-        task_seed=_TEST_SEED,
-        task_prompt=_TEST_PROMPT,
-        task_negative_prompt=_TEST_NEGATIVE,
-        positive=[_TEST_PROMPT],
-        negative=[_TEST_NEGATIVE],
-        expansion='',
-        c=None,
-        uc=None,
-        positive_top_k=1,
-        negative_top_k=1,
-        log_positive_prompt=_TEST_PROMPT,
-        log_negative_prompt=_TEST_NEGATIVE,
-        styles=[],
-        sdcpp_prompt=_TEST_PROMPT,
-        sdcpp_negative=_TEST_NEGATIVE,
-    )
-
-    all_steps = max(_TEST_STEPS * _TEST_IMAGE_NUMBER, 1)
-    step_share = (100.0 - current_progress) / float(all_steps)
-
-    def _progress(stage, completed, total, sample_pass, img):
-        if stage == 'sampling':
-            done_share = (float(min(completed, total)) / float(total or 1)) * _TEST_STEPS
-            pct = current_progress + step_share * done_share
-            async_task.yields.append(['preview', (int(pct), f'Sampling step {completed}/{total} ...', img)])
-        elif stage == 'loading':
-            mb = completed // (1024 * 1024) if completed else 0
-            async_task.yields.append(['preview', (
-                int(current_progress), f'SDCPP loading weights: {mb} MB ...', None)])
-        else:
-            async_task.yields.append(['preview', (int(current_progress), f'SDCPP {stage} ...', None)])
-
-    # --- зеркальный вызов: sd-cli --diffusion-model ... --vae ... --llm ...
-    #     -p "..." --cfg-scale 1.0 --steps 8 -H 1024 -W 768 ---
-    images = sd.txt2img(
-        prompt=_TEST_PROMPT,
-        width=_TEST_WIDTH,
-        height=_TEST_HEIGHT,
-        sample_steps=_TEST_STEPS,
-        seed=_TEST_SEED,
-        cfg_scale=_TEST_CFG,
-        progress_callback=_progress,
-        preview_mode=_PREVIEW_MODE,
-        preview_interval=_PREVIEW_INTERVAL,
-        cancel_check=lambda: async_task.last_stop is not False,
-    )
-
-    if not images:
-        async_task.last_stop = False
-        return
-
-    current_progress = int(current_progress + step_share * _TEST_STEPS)
-    if config.default_black_out_nsfw or async_task.black_out_nsfw:
-        progressbar(async_task, current_progress, 'Checking for NSFW content ...')
-        images = [default_censor([im])[0] for im in images]
-
-    progressbar(async_task, current_progress, 'Saving test image to system ...')
-    img_paths = save_and_log(async_task, _TEST_HEIGHT, images, task, False,
-                             _TEST_WIDTH, [], True)
-    yield_result(async_task, img_paths, current_progress, async_task.black_out_nsfw,
-                 False, do_not_show_finished_images=async_task.disable_intermediate_results)
-    return
-
-
 # ---------------------------------------------------------------------------
 # Main entry (async_worker calls this for every use_sdcpp task)
 # ---------------------------------------------------------------------------
@@ -884,72 +713,24 @@ def _process_with_sdcpp_test(async_task, steps, switch, width, height, current_p
 def process_with_sdcpp(async_task, steps, switch, width, height, current_progress,
                        progressbar, save_and_log, yield_result):
     """Plain txt2img path for non-SD/SDXL models. Mirrors the native event
-    protocol: task.yields ('preview'/'results') + task.results; `switch`
-    (refiner step) is unused — the refiner is not supported by this engine."""
-    if TEST_MODE:
-        return _process_with_sdcpp_test(async_task, steps, switch, width, height,
-                                        current_progress, progressbar, save_and_log,
-                                        yield_result)
-    notices = getattr(async_task, 'model_fallback_notices', [])
+    protocol: task.yields ('preview'/'results') + task.results."""
     base_path = get_file_from_folder_list(async_task.base_model_name, config.paths_checkpoints)
     model_size = _validate_model_file(base_path)
     print(f'[SDCPP] Model: {base_path} ({model_size // (1024 * 1024)} MB)')
 
-    # --- unsupported features: explicit notices, plain generation only ---
-    unsupported = [
-        (async_task.refiner_model_name != 'None', 'SDCPP: refiner is not supported — disabled.'),
-        (async_task.input_image_checkbox,
-         'SDCPP: image input (Vary/Upscale/Inpaint/ImagePrompt) is not supported — txt2img only.'),
-        (async_task.enhance_checkbox or async_task.adetailer_checkbox,
-         'SDCPP: Enhance/ADetailer is not supported for this model type.'),
-        (async_task.enable_instant, 'SDCPP: InstantID is not supported for this model type.'),
-        (async_task.enable_pm, 'SDCPP: PhotoMaker is not supported for this model type.'),
-        (getattr(async_task, 'omost_canvas', None) is not None,
-         'SDCPP: omost canvas conditioning is not supported for this model type.'),
-        (getattr(async_task, 'performance_loras', None),
-         'SDCPP: performance LoRA (LCM/Lightning/Hyper-SD) is SDXL-only — skipped.'),
-        (async_task.face_en_enabled, 'SDCPP: FaceEnhancer is not supported for this model type.'),
-        (any(async_task.cn_tasks.get(f) for f in ('cn', 'cp', 'ip')),
-         'SDCPP: ControlNet is not supported for this model type yet.'),
-    ]
-    for condition, text in unsupported:
-        if condition:
-            notices.append(text)
-
-    # --- translate prompts (engine-independent) ---
-    prompt, negative_prompt = _translate_prompts(
-        async_task, async_task.prompt, async_task.negative_prompt)
-
-    # --- engine + model ---
+    # --- engine + model (family probe + components + context) ---
     progressbar(async_task, current_progress, 'Checking stable-diffusion.cpp engine ...')
     sd = _get_sd(async_task, base_path, progressbar)
 
     # --- per-image tasks (styles, wildcards, seeds) ---
+    prompt, negative_prompt = _translate_prompts(
+        async_task, async_task.prompt, async_task.negative_prompt)
     tasks = _prepare_tasks(async_task, prompt, negative_prompt,
                            len(async_task.style_selections) > 0)
     total_count = len(tasks)
     all_steps = max(steps * total_count, 1)
     show_intermediate_results = total_count > 1
     step_share = (100.0 - current_progress) / float(all_steps)
-
-    # --- LoRA: [(full_path, multiplier)]. Теги <lora:...> вырезаем из промпта.
-    loras_for_log = []
-    lora_list = []
-    for item in async_task.loras:
-        enabled, name, weight = item[0], item[1], item[2]
-        if enabled and name and name != 'None':
-            lora_list.append((get_file_from_folder_list(name, config.paths_loras), float(weight)))
-            loras_for_log.append((name, weight))
-    if lora_list and str(base_path).endswith('.gguf'):
-        notices.append('SDCPP: LoRA with GGUF models is not supported by the engine — LoRAs skipped.')
-        lora_list = []
-    if lora_list:
-        for t in tasks:
-            t['sdcpp_prompt'] = re.sub(r'<lora:[^>]*>\s*', '', t['sdcpp_prompt']).strip()
-
-    sampler = _map_sampler(async_task, notices)
-    scheduler = _map_scheduler(async_task, notices)
-    fast_guidance = getattr(async_task, 'fast_guidance', None)
 
     for image_id, task in enumerate(tasks):
         if async_task.last_stop == 'stop':
@@ -972,33 +753,25 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
                     int(_base), f'SDCPP loading weights: {mb} MB ...', None)])
             else:
                 async_task.yields.append(['preview', (int(_base), f'SDCPP {stage} ...', None)])
-
-        # --- все параметры из async_task уходят в обёртку; обёртка сама
-        # передаёт движку только минимальный набор (MINIMAL_IMG_KEYS) ---
-        images = sd.txt2img(
+        sdcpp_params = dict{
             prompt=task['sdcpp_prompt'],
             negative_prompt=task['sdcpp_negative'],
             width=int(width),
             height=int(height),
             sample_steps=int(steps),
-            sample_method=sampler,
-            scheduler=scheduler,
             seed=int(task['task_seed']),
-            batch_count=1,
-            cfg_scale=float(async_task.cfg_scale),
-            guidance=float(fast_guidance) if fast_guidance else None,
-            clip_skip=int(async_task.clip_skip) if async_task.clip_skip and async_task.clip_skip > 1 else None,
-            loras=lora_list or None,
-            vae_tiling=width * height >= 1536 * 1536,
             progress_callback=_progress,
             preview_mode=_PREVIEW_MODE,
             preview_interval=_PREVIEW_INTERVAL,
-            cancel_check=lambda: async_task.last_stop is not False,
-        )
+            cancel_check=lambda: async_task.last_stop is not False
+        }
+        if async_task.sdcpp_family == "flux":
+            sdcpp_params["cfg_scale"] = 1
+        images = sd.txt2img(**sdcpp_params)
 
         if not images:
             was_stop = async_task.last_stop == 'stop'
-            async_task.last_stop = False  # consume the skip/stop request (native semantics)
+            async_task.last_stop = False  # consume the skip/stop request
             if was_stop:
                 break
             continue  # skip request: move to the next image
@@ -1011,8 +784,7 @@ def process_with_sdcpp(async_task, steps, switch, width, height, current_progres
 
         progressbar(async_task, current_progress,
                     f'Saving image {image_id + 1}/{total_count} to system ...')
-        img_paths = save_and_log(async_task, height, images, task, False, width,
-                                 loras_for_log, True)
+        img_paths = save_and_log(async_task, height, images, task, False, width, [], True)
         yield_result(async_task, img_paths, current_progress, async_task.black_out_nsfw,
                      False, do_not_show_finished_images=not show_intermediate_results
                      or async_task.disable_intermediate_results)

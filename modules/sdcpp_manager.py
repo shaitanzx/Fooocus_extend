@@ -55,6 +55,16 @@ def _get_dll_path():
     return os.path.join(SDCPP_DIR, _engine_dll_name())
 
 
+def get_dll_path():
+    """Path to the installed engine DLL (no network access; set up at launch)."""
+    return _get_dll_path()
+
+
+def get_tag():
+    """Installed engine tag from version.txt (no network access)."""
+    return _read_version_file()
+
+
 def _read_version_file():
     try:
         with open(VERSION_FILE, 'r', encoding='utf-8') as f:
